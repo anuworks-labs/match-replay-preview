@@ -1,0 +1,452 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Match Replay Preview</title>
+<style>
+  :root {
+    --bg: #0f1218; --panel: #171b23; --panel-2: #1e2430; --line: #2a3140;
+    --text: #e7eaf0; --muted: #8b94a7; --ally: #3ec7b5; --enemy: #f2685c; --focus: #ffd166;
+    --pos: #6aa8ff; --sense: #c792ea; --econ: #4fd1c5; --util: #f5a623; --ok: #5bd18b;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.45 system-ui, -apple-system, Segoe UI, sans-serif; }
+  header { padding: 14px 20px; border-bottom: 1px solid var(--line); display: flex; gap: 16px; align-items: baseline; flex-wrap: wrap; }
+  header h1 { font-size: 17px; margin: 0; }
+  header .sub { color: var(--muted); font-size: 13px; }
+  main { display: grid; grid-template-columns: minmax(0, 1fr) 400px; gap: 16px; padding: 16px 20px; max-width: 1280px; margin: 0 auto; }
+  @media (max-width: 960px) { main { grid-template-columns: 1fr; padding: 12px 16px; } }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 14px; }
+  .stage { position: relative; }
+  canvas { width: 100%; aspect-ratio: 1; display: block; border-radius: 8px; background: #0b0e13; }
+  .hud { position: absolute; top: 10px; left: 10px; right: 10px; display: flex; justify-content: space-between; pointer-events: none; font-size: 13px; }
+  .hud span { background: rgba(10,12,16,.75); padding: 4px 8px; border-radius: 6px; }
+  .controls { display: flex; gap: 8px; align-items: center; margin-top: 12px; flex-wrap: wrap; }
+  button, select { background: var(--panel-2); color: var(--text); border: 1px solid var(--line); border-radius: 6px; padding: 6px 10px; font: inherit; cursor: pointer; }
+  button:hover { border-color: #46506a; }
+  button.primary { background: var(--focus); color: #1a1a1a; border-color: var(--focus); font-weight: 600; }
+  .timeline { position: relative; height: 26px; margin-top: 12px; background: var(--panel-2); border-radius: 6px; cursor: pointer; }
+  .timeline .fill { position: absolute; inset: 0 auto 0 0; background: #2b3446; border-radius: 6px; }
+  .timeline .mark { position: absolute; top: 3px; width: 4px; height: 20px; margin-left: -2px; border-radius: 2px; background: var(--enemy); }
+  .timeline .mark.clean { background: var(--muted); }
+  .timeline .mark.good { background: var(--ok); top: 0; height: 8px; }
+  .issue.good { border-color: var(--ok); background: #1b2a22; } .issue.good .tag { color: var(--ok); }
+  #deathCard.good-card { border-color: #2f5b40; }
+  .legend { display: flex; gap: 14px; color: var(--muted); font-size: 12px; margin-top: 10px; flex-wrap: wrap; }
+  .dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 5px; vertical-align: middle; }
+  .side { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+  h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 0 0 10px; }
+  .death-head { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; }
+  .death-head strong { font-size: 16px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0; }
+  .chip { background: var(--panel-2); border: 1px solid var(--line); border-radius: 999px; padding: 2px 9px; font-size: 12px; color: var(--muted); }
+  .chip b { color: var(--text); font-weight: 600; }
+  .issue { border-left: 3px solid var(--line); padding: 6px 10px; margin: 8px 0; background: var(--panel-2); border-radius: 0 6px 6px 0; }
+  .issue .tag { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; }
+  .issue.positioning { border-color: var(--pos); } .issue.positioning .tag { color: var(--pos); }
+  .issue.game_sense { border-color: var(--sense); } .issue.game_sense .tag { color: var(--sense); }
+  .issue.utility { border-color: var(--util); } .issue.utility .tag { color: var(--util); }
+  .issue.economy { border-color: var(--econ); } .issue.economy .tag { color: var(--econ); }
+  .econ-strip { display: grid; grid-template-columns: 52px repeat(25, 1fr); gap: 2px; font-size: 10px; align-items: center; margin: 8px 0; }
+  .econ-strip i { height: 14px; border-radius: 2px; display: block; }
+  .b-pistol { background: #6b7280; } .b-eco { background: #3b4252; } .b-half { background: #8a6d3b; } .b-force { background: #c27c2c; } .b-full { background: #4fd1c5; }
+  .coach { margin-top: 10px; padding: 10px; border-radius: 6px; background: #22281f; border: 1px solid #39442f; }
+  .ok { color: var(--ok); }
+  .muted { color: var(--muted); }
+  .pattern { display: grid; grid-template-columns: 1fr 44px; gap: 8px; align-items: center; margin: 6px 0; }
+  .bar { height: 6px; border-radius: 3px; background: var(--panel-2); overflow: hidden; margin-top: 3px; }
+  .bar > div { height: 100%; }
+  .deaths-list { display: flex; flex-direction: column; gap: 4px; max-height: 260px; overflow: auto; }
+  .deaths-list button { text-align: left; display: flex; justify-content: space-between; gap: 8px; }
+  .deaths-list button.active { border-color: var(--focus); }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  td { padding: 3px 0; border-bottom: 1px solid var(--line); }
+  td:last-child { text-align: right; }
+  .notice { max-width: 1280px; margin: 16px auto 0; padding: 0 20px; }
+  .notice .card { border-color: #5a4a1f; background: #221e12; }
+  .notice strong { color: var(--focus); }
+  .notice ul { margin: 8px 0 0; padding-left: 18px; color: var(--text); }
+  .notice li { margin: 3px 0; }
+  .feedback { max-width: 1280px; margin: 8px auto 0; padding: 0 20px 16px; scroll-margin-top: 16px; }
+  .feedback .card { border: 2px solid var(--focus); background: linear-gradient(180deg, #2a2411 0%, var(--panel) 220px); box-shadow: 0 0 0 4px rgba(255,209,102,.08), 0 10px 30px rgba(0,0,0,.35); padding: 22px; }
+  .feedback .fb-head { display: flex; gap: 14px; align-items: center; flex-wrap: wrap; justify-content: space-between; margin-bottom: 14px; }
+  .feedback h2.big { font-size: 22px; letter-spacing: 0; text-transform: none; color: var(--text); margin: 0 0 4px; }
+  .feedback .fb-sub { margin: 0; color: var(--muted); }
+  .feedback .pill { background: var(--focus); color: #1a1a1a; font-weight: 700; font-size: 12px; padding: 3px 10px; border-radius: 999px; }
+  .feedback iframe { width: 100%; height: 1500px; border: 0; border-radius: 8px; background: #fff; }
+  .cta { display: inline-block; background: var(--focus); color: #1a1a1a; font-weight: 700; padding: 9px 16px; border-radius: 8px; text-decoration: none; border: 0; }
+  .cta:hover { filter: brightness(1.08); }
+  header .cta { margin-left: auto; padding: 7px 14px; font-size: 13px; }
+  .fab { position: fixed; right: 18px; bottom: 18px; z-index: 50; box-shadow: 0 8px 24px rgba(0,0,0,.45); padding: 12px 18px; border-radius: 999px; font-size: 14px; transition: opacity .2s, transform .2s; }
+  .fab.hide { opacity: 0; transform: translateY(12px); pointer-events: none; }
+  @keyframes nudge { 0%,100% { transform: translateY(0); } 50% { transform: translateY(-4px); } }
+  .fab.nudge { animation: nudge 1.2s ease-in-out 3; }
+  footer { max-width: 1280px; margin: 0 auto; padding: 8px 20px 28px; color: var(--muted); font-size: 12px; }
+  @media (max-width: 960px) { .notice, .feedback, footer { padding-left: 16px; padding-right: 16px; } .feedback .card { padding: 16px; } .feedback iframe { height: 1900px; } .fab { right: 12px; bottom: 12px; } }
+  .feed { font-size: 12px; color: var(--muted); margin-top: 8px; min-height: 18px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Match Replay <span class="muted">· early preview</span></h1>
+  <span class="sub" id="matchLine"></span>
+  <a class="cta" href="#feedback">💬 Give feedback</a>
+</header>
+<div class="notice">
+  <div class="card">
+    <strong>This is a very early version.</strong> Thanks for trying it. Please judge the idea, not the polish.
+    <ul>
+      <li>You're watching <b>one sample match from 2021</b> with anonymous players, not your own games yet.</li>
+      <li>Dots on the map are players. Positions are exact at each kill and guessed in between.</li>
+      <li><b>Video-style previews are on the way.</b> For now it's a 2D map replay that stops at each death and good play.</li>
+      <li>Press <b>▶ Play</b>, read the review on the right, then <a href="#feedback" style="color:var(--focus)">tell me what you think</a> at the bottom (2 minutes).</li>
+    </ul>
+  </div>
+</div>
+<main>
+  <section>
+    <div class="card">
+      <div class="stage">
+        <canvas id="map" width="900" height="900"></canvas>
+        <div class="hud"><span id="hudRound"></span><span id="hudScore"></span></div>
+      </div>
+      <div class="timeline" id="timeline"><div class="fill" id="fill"></div></div>
+      <div class="controls">
+        <button id="prevRound" title="Previous round">◀ Round</button>
+        <button class="primary" id="play">▶ Play</button>
+        <button id="nextRound" title="Next round">Round ▶</button>
+        <select id="speed"><option value="1">1×</option><option value="2" selected>2×</option><option value="4">4×</option><option value="8">8×</option></select>
+        <select id="roundSelect"></select>
+        <label class="muted"><input type="checkbox" id="autoPause" checked> Pause at my deaths</label>
+        <label class="muted"><input type="checkbox" id="autoPauseGood" checked> Pause at good plays</label>
+      </div>
+      <div class="feed" id="feed"></div>
+      <div class="legend">
+        <span><i class="dot" style="background:var(--focus)"></i>You</span>
+        <span><i class="dot" style="background:var(--ally)"></i>Teammates</span>
+        <span><i class="dot" style="background:var(--enemy)"></i>Enemies</span>
+        <span><i class="dot" style="background:var(--ok)"></i>Good play (timeline)</span>
+        <span>✕ dead · line = view direction · positions are exact at each kill, moved in straight lines between kills</span>
+      </div>
+    </div>
+  </section>
+  <aside class="side">
+    <div class="card" id="deathCard"><h2>Death review</h2><p class="muted">Press play. The replay stops at each of your deaths and at each good play.</p></div>
+    <div class="card"><h2>Your deaths</h2><div class="deaths-list" id="deathsList"></div></div>
+    <div class="card"><h2>Your good plays</h2><div class="deaths-list" id="goodList"></div></div>
+    <div class="card" id="summary"></div>
+  </aside>
+</main>
+<section class="feedback" id="feedback">
+  <div class="card">
+    <div class="fb-head">
+      <div>
+        <h2 class="big">💬 Tell me what you think</h2>
+        <p class="fb-sub">What was useful, what was confusing, what's missing? Anonymous unless you leave a handle.</p>
+      </div>
+      <span class="pill">2 minutes</span>
+    </div>
+    <div id="feedbackSlot"></div>
+  </div>
+</section>
+<a class="cta fab" id="fab" href="#feedback">💬 Give feedback (2 min)</a>
+<footer>
+  Early prototype by an independent developer. Not affiliated with or endorsed by Riot Games.
+  VALORANT and Riot Games are trademarks or registered trademarks of Riot Games, Inc. Map images from valorant-api.com.
+</footer>
+<script>
+// Paste the Google Form's share link here (Send → link icon). Leave empty to hide the form.
+const FEEDBACK_FORM_URL = "https://docs.google.com/forms/d/e/1FAIpQLSf7b0XlAHQTlltsq2qFELRXbjWseF6qvQADiKPtcbzCDQ745A/viewform";
+(function () {
+  const slot = document.getElementById("feedbackSlot");
+  if (!FEEDBACK_FORM_URL) { slot.innerHTML = '<p class="muted">The feedback form is coming soon.</p>'; return; }
+  const embed = FEEDBACK_FORM_URL.split("?")[0].replace(/\/(edit|viewform)?$/, "") + "/viewform?embedded=true";
+  slot.innerHTML = `<iframe src="${embed}" loading="lazy" title="Feedback form">Loading…</iframe>
+    <p style="margin:12px 0 0"><a class="cta" href="${FEEDBACK_FORM_URL}" target="_blank" rel="noopener">Open the form in a new tab ↗</a></p>`;
+})();
+// Floating button: hide while the feedback section is on screen; nudge once after the first review card.
+(function () {
+  const fab = document.getElementById("fab"), fb = document.getElementById("feedback");
+  if (!FEEDBACK_FORM_URL) { fab.remove(); document.querySelector("header .cta").remove(); return; }
+  new IntersectionObserver(([e]) => fab.classList.toggle("hide", e.isIntersecting), { threshold: 0.05 }).observe(fb);
+  let nudged = false;
+  new MutationObserver(() => { if (!nudged && document.querySelector("#deathCard .issue")) { nudged = true; fab.classList.add("nudge"); } })
+    .observe(document.getElementById("deathCard"), { childList: true, subtree: true });
+})();
+</script>
+<script src="data.js"></script>
+<script>
+const R = window.REPLAY;
+const M = R.meta;
+const CAT = { positioning: "Positioning", game_sense: "Game sense", economy: "Economy", utility: "Utility" };
+const RULE = {
+  isolated: "Died where nobody could trade", crossfire: "Caught by several enemies",
+  untraded_opening_death: "Untraded first death", gave_up_advantage: "Gave up a numbers advantage",
+  outgunned: "Fought with weaker gear", died_to_spike: "Died to the spike", low_utility_usage: "Low utility usage",
+  should_have_saved: "Should have saved",
+  opening_kill: "Opening kill", trade_kill: "Traded a teammate", beat_better_gear: "Beat better gear",
+  utility_kill: "Utility kill", clutch: "Clutch", multi_kill: "Multi-kill", planted: "Planted the spike",
+  defused: "Defused the spike", big_round: "Strong round", saved_gear: "Saved gear",
+  death_traded: "Your death was traded", kills_before_death: "Got kills first", damage_before_death: "Dealt damage first", lost_to_cheaper_buy: "Lost to a cheaper buy", eco_no_value: "Eco with no value",
+};
+const playerById = Object.fromEntries(M.players.map(p => [p.id, p]));
+const isAlly = id => playerById[id] && playerById[id].team === M.focus_team;
+
+// ---- timeline: rounds laid end to end ----
+const PAD_END = 4000;
+let offset = 0;
+R.rounds.forEach(r => {
+  const last = r.snapshots.length ? r.snapshots[r.snapshots.length - 1].t : 0;
+  r.duration = last + PAD_END; r.offset = offset; offset += r.duration;
+});
+const TOTAL = offset;
+R.deaths.forEach((d, i) => { d.index = i; d.round = R.rounds[d.context.round - 1]; d.globalT = d.round.offset + d.t_ms; });
+
+R.good_plays.forEach((g, i) => { g.index = i; g.roundObj = R.rounds[g.round - 1]; g.globalT = g.roundObj.offset + Math.min(g.t_ms, g.roundObj.duration - 1); });
+const STOPS = [...R.deaths.map(d => ({ kind: "death", ref: d, globalT: d.globalT })),
+               ...R.good_plays.map(g => ({ kind: "good", ref: g, globalT: g.globalT }))].sort((a, b) => a.globalT - b.globalT);
+let t = 0, playing = false, speed = 2, lastFrame = null, nextStop = 0, activeDeath = null;
+const canvas = document.getElementById("map"), ctx = canvas.getContext("2d");
+const img = new Image(); img.crossOrigin = "anonymous"; img.src = M.map_image; img.onload = draw;
+
+function roundAt(gt) { return R.rounds.find(r => gt >= r.offset && gt < r.offset + r.duration) || R.rounds[R.rounds.length - 1]; }
+
+function stateAt(r, rt) {
+  const snaps = r.snapshots;
+  const dead = {};
+  if (!snaps.length) return { pos: {}, dead, before: true };
+  let i = snaps.findIndex(s => s.t > rt);
+  const prev = i === -1 ? snaps[snaps.length - 1] : (i === 0 ? null : snaps[i - 1]);
+  const next = i === -1 ? null : snaps[i];
+  snaps.forEach(s => { if (s.t <= rt) dead[s.kill.victim] = s.positions[s.kill.victim]; });
+  if (!prev) return { pos: next.positions, dead, before: true, firstT: next.t };
+  const pos = {};
+  const f = next ? (rt - prev.t) / (next.t - prev.t) : 0;
+  for (const [id, a] of Object.entries(prev.positions)) {
+    if (dead[id]) continue;
+    const b = next && next.positions[id];
+    pos[id] = b ? { x: a.x + (b.x - a.x) * f, y: a.y + (b.y - a.y) * f, view: a.view } : a;
+  }
+  return { pos, dead, before: false, lastKill: prev.kill };
+}
+
+function viewVector(rad) {
+  // game direction (cos, sin) in game x/y -> minimap: minimap x follows game y, minimap y follows game x
+  const dx = Math.sin(rad) * Math.sign(M.transform.xMultiplier);
+  const dy = Math.cos(rad) * Math.sign(M.transform.yMultiplier);
+  return [dx, dy];
+}
+
+function draw() {
+  const W = canvas.width, S = W;
+  ctx.clearRect(0, 0, W, W);
+  if (img.complete && img.naturalWidth) { ctx.globalAlpha = 0.85; ctx.drawImage(img, 0, 0, W, W); ctx.globalAlpha = 1; }
+  const r = roundAt(t), rt = t - r.offset;
+  const st = stateAt(r, rt);
+
+  if (r.plant && rt >= r.plant.t) {
+    ctx.fillStyle = "#ff3b3b"; ctx.font = "bold 22px system-ui"; ctx.textAlign = "center";
+    ctx.fillText("◆", r.plant.x * S, r.plant.y * S + 8);
+  }
+
+  // overlay for the death being reviewed
+  if (activeDeath && activeDeath.round === r && Math.abs(rt - activeDeath.t_ms) < 1500) drawDeathOverlay(activeDeath, S);
+
+  for (const [id, p] of Object.entries(st.dead)) {
+    if (!p) continue;
+    const c = id === M.focus ? "#ffd166" : isAlly(id) ? "#3ec7b5" : "#f2685c";
+    ctx.strokeStyle = c; ctx.lineWidth = 3; const x = p.x * S, y = p.y * S, k = 7;
+    ctx.beginPath(); ctx.moveTo(x - k, y - k); ctx.lineTo(x + k, y + k); ctx.moveTo(x + k, y - k); ctx.lineTo(x - k, y + k); ctx.stroke();
+  }
+  ctx.globalAlpha = st.before ? 0.45 : 1;
+  for (const [id, p] of Object.entries(st.pos)) {
+    if (st.dead[id]) continue;
+    const focus = id === M.focus, c = focus ? "#ffd166" : isAlly(id) ? "#3ec7b5" : "#f2685c";
+    const x = p.x * S, y = p.y * S, rad = focus ? 11 : 8;
+    if (p.view !== undefined) {
+      const [dx, dy] = viewVector(p.view);
+      ctx.strokeStyle = c; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + dx * 26, y + dy * 26); ctx.stroke();
+    }
+    ctx.fillStyle = c; ctx.beginPath(); ctx.arc(x, y, rad, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = "#0b0e13"; ctx.lineWidth = 2; ctx.stroke();
+    ctx.fillStyle = "#0b0e13"; ctx.font = `bold ${focus ? 11 : 9}px system-ui`; ctx.textAlign = "center";
+    ctx.fillText((playerById[id]?.agent || "?").slice(0, 2), x, y + 4);
+  }
+  ctx.globalAlpha = 1;
+
+  const myTeamAttacks = r.attackers === M.focus_team;
+  document.getElementById("hudRound").textContent =
+    `Round ${r.num} · ${myTeamAttacks ? "Attack" : "Defense"} · ${(rt / 1000).toFixed(1)} s` + (st.before ? " · positions from first kill" : "");
+  const you = r.score[M.focus_team], them = r.score[M.focus_team === "Red" ? "Blue" : "Red"];
+  const enemyTeam = M.focus_team === "Red" ? "Blue" : "Red";
+  const eco = r.economy ? ` · Buys: you ${r.economy[M.focus_team].buy}, them ${r.economy[enemyTeam].buy}` : "";
+  document.getElementById("hudScore").textContent = `After round: ${you}–${them} ${r.winner === M.focus_team ? "✓ won" : "✗ lost"}${eco}`;
+  document.getElementById("feed").textContent = st.lastKill ?
+    `Last kill: ${label(st.lastKill.killer)} → ${label(st.lastKill.victim)} (${st.lastKill.weapon})` : "";
+  document.getElementById("fill").style.width = (t / TOTAL * 100) + "%";
+  if (document.getElementById("roundSelect").value != r.num) document.getElementById("roundSelect").value = r.num;
+}
+
+function label(id) { const p = playerById[id]; return id === M.focus ? `You (${p.agent})` : `${isAlly(id) ? "Ally" : "Enemy"} ${p.agent}`; }
+
+function drawDeathOverlay(d, S) {
+  const snap = d.round.snapshots.find(s => s.t === d.t_ms && s.kill.victim === M.focus);
+  if (!snap) return;
+  const me = snap.positions[M.focus], ppm = M.minimap_units_per_meter * S;
+  const ring = (m, color, dash) => { ctx.setLineDash(dash); ctx.strokeStyle = color; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.arc(me.x * S, me.y * S, m * ppm, 0, Math.PI * 2); ctx.stroke(); ctx.setLineDash([]); };
+  ring(M.thresholds.trade_distance_m, "rgba(62,199,181,.7)", [6, 6]);
+  ring(M.thresholds.crossfire_radius_m, "rgba(242,104,92,.6)", [2, 6]);
+  const line = (p, color) => { ctx.strokeStyle = color; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(me.x * S, me.y * S); ctx.lineTo(p.x * S, p.y * S); ctx.stroke(); };
+  const killer = snap.positions[snap.kill.killer];
+  if (killer && snap.kill.killer !== M.focus) line(killer, "#f2685c");
+  let best = null, bd = Infinity;
+  for (const [id, p] of Object.entries(snap.positions)) {
+    if (id === M.focus || !isAlly(id)) continue;
+    const dd = Math.hypot(p.x - me.x, p.y - me.y); if (dd < bd) { bd = dd; best = p; }
+  }
+  if (best) { ctx.setLineDash([4, 4]); line(best, "#3ec7b5"); ctx.setLineDash([]); }
+}
+
+function showDeath(d) {
+  activeDeath = d;
+  const c = d.context;
+  const chips = [
+    ["Alive before", `${c.allies_alive_before}v${c.enemies_alive_before}`],
+    ["Nearest teammate", c.nearest_ally_m === null ? "none" : c.nearest_ally_m + " m"],
+    [`Enemies ≤${M.thresholds.crossfire_radius_m} m`, c.enemies_within_radius],
+    ["Killed by", c.died_to_spike ? "Spike" : `${c.killer_agent} · ${c.killer_weapon}${c.killer_distance_m !== null ? " · " + c.killer_distance_m + " m" : ""}`],
+    ["Your gear", `${c.my_weapon} · ${c.my_loadout}`],
+    ["Their gear", c.died_to_spike ? "–" : c.killer_loadout],
+    ["Your damage this round", c.my_damage_this_round],
+    ["Traded", c.traded ? "yes" : "no"],
+    ...(c.my_team_buy ? [["Buys", `you ${c.my_team_buy} (${c.my_team_avg_loadout}) vs ${c.enemy_buy} (${c.enemy_avg_loadout})`],
+      ["Your credits left", c.my_credits_left],
+      ["Losses in a row", `${c.team_losses_before} (bonus if lost: ${c.loss_bonus_if_lost})`]] : []),
+  ].map(([k, v]) => `<span class="chip">${k} <b>${v}</b></span>`).join("");
+  const issues = d.issues.length ? d.issues.map(i =>
+    `<div class="issue ${i.category}"><div class="tag">${CAT[i.category]} · ${RULE[i.rule] || i.rule}</div>${i.text}</div>`).join("")
+    : `<p class="ok">No problem found by the rules for this death${c.traded ? " (you were traded)" : ""}.</p>`;
+  const coach = d.coach_note ? `<div class="coach"><b>Coach:</b> ${d.coach_note}</div>` : "";
+  const well = (d.went_well || []).length ? `<h2 style="margin:12px 0 4px">What went well</h2>` + d.went_well.map(w =>
+    `<div class="issue good"><div class="tag">👍 ${CAT[w.category]} · ${RULE[w.rule] || w.rule}</div>${w.text}</div>`).join("") : "";
+  document.getElementById("deathCard").classList.remove("good-card");
+  document.getElementById("deathCard").innerHTML = `
+    <h2>Death review · ${d.index + 1} of ${R.deaths.length}</h2>
+    <div class="death-head"><strong>Round ${c.round} · ${c.callout}</strong><span class="muted">${c.time_in_round_s} s · ${c.side}${c.spike_planted ? " · spike down" : ""}</span></div>
+    <div class="chips">${chips}</div>${issues}${well}${coach}
+    <div class="controls">
+      <button id="prevDeath">◀ Prev</button><button class="primary" id="continue">Continue ▶</button><button id="nextDeath">Next ▶</button>
+    </div>
+    <p class="muted" style="font-size:12px;margin:8px 0 0">On the map: dashed teal ring = trade range (${M.thresholds.trade_distance_m} m), red ring = ${M.thresholds.crossfire_radius_m} m, red line = killer, dashed line = nearest teammate.</p>`;
+  document.getElementById("continue").onclick = resume;
+  document.getElementById("prevDeath").onclick = () => jumpToDeath(R.deaths[Math.max(0, d.index - 1)]);
+  document.getElementById("nextDeath").onclick = () => jumpToDeath(R.deaths[Math.min(R.deaths.length - 1, d.index + 1)]);
+  document.querySelectorAll("#deathsList button").forEach((b, i) => b.classList.toggle("active", i === d.index));
+  document.querySelectorAll("#goodList button").forEach(b => b.classList.remove("active"));
+}
+
+function stopIndexAfter(gt) { const i = STOPS.findIndex(s => s.globalT > gt); return i < 0 ? STOPS.length : i; }
+function jumpToDeath(d) { pause(); t = d.globalT; nextStop = stopIndexAfter(t); showDeath(d); draw(); }
+function jumpToGood(g) { pause(); t = g.globalT; nextStop = stopIndexAfter(t); showGood(g); draw(); }
+
+function resume() {
+  activeDeath = null;
+  const card = document.getElementById("deathCard");
+  card.classList.remove("good-card");
+  const next = STOPS[nextStop];
+  const where = !next ? "nothing left to review" : next.kind === "death"
+    ? `next stop: your death in round ${next.ref.context.round}` : `next stop: a good play in round ${next.ref.round}`;
+  card.innerHTML = `<h2>Review</h2><p class="muted">Playing… ${where}.</p>`;
+  play();
+}
+
+function showGood(g) {
+  activeDeath = null;
+  const card = document.getElementById("deathCard");
+  card.classList.add("good-card");
+  card.innerHTML = `
+    <h2>Good play · ${g.index + 1} of ${R.good_plays.length}</h2>
+    <div class="death-head"><strong>Round ${g.round}</strong><span class="muted">${(g.t_ms / 1000).toFixed(1)} s</span></div>
+    ${g.items.map(i => `<div class="issue good"><div class="tag">👍 ${CAT[i.category]} · ${RULE[i.rule] || i.rule}</div>${i.text}</div>`).join("")}
+    <div class="controls">
+      <button id="prevGood">◀ Prev</button><button class="primary" id="continue">Continue ▶</button><button id="nextGood">Next ▶</button>
+    </div>`;
+  document.getElementById("continue").onclick = resume;
+  document.getElementById("prevGood").onclick = () => jumpToGood(R.good_plays[Math.max(0, g.index - 1)]);
+  document.getElementById("nextGood").onclick = () => jumpToGood(R.good_plays[Math.min(R.good_plays.length - 1, g.index + 1)]);
+  document.querySelectorAll("#goodList button").forEach((b, i) => b.classList.toggle("active", i === g.index));
+  document.querySelectorAll("#deathsList button").forEach(b => b.classList.remove("active"));
+}
+
+function play() { playing = true; lastFrame = null; document.getElementById("play").textContent = "❚❚ Pause"; requestAnimationFrame(tick); }
+function pause() { playing = false; document.getElementById("play").textContent = "▶ Play"; }
+
+function tick(ts) {
+  if (!playing) return;
+  if (lastFrame !== null) {
+    const nt = Math.min(TOTAL, t + (ts - lastFrame) * speed);
+    while (STOPS[nextStop] && STOPS[nextStop].globalT <= nt) {
+      const stop = STOPS[nextStop++];
+      const on = document.getElementById(stop.kind === "death" ? "autoPause" : "autoPauseGood").checked;
+      if (!on) continue;
+      t = stop.globalT; pause();
+      stop.kind === "death" ? showDeath(stop.ref) : showGood(stop.ref);
+      draw(); return;
+    }
+    t = nt;
+    if (t >= TOTAL) { pause(); }
+  }
+  lastFrame = ts; draw(); if (playing) requestAnimationFrame(tick);
+}
+
+function seek(gt) { t = Math.max(0, Math.min(TOTAL - 1, gt)); nextStop = stopIndexAfter(t); activeDeath = null; draw(); }
+
+// ---- static UI ----
+document.getElementById("matchLine").textContent =
+  `${M.map} · You: ${M.focus_agent} ${M.focus_kda.join("/")} · Final ${M.final_score[M.focus_team]}–${M.final_score[M.focus_team === "Red" ? "Blue" : "Red"]} · sample match from 2021, players anonymized`;
+const sel = document.getElementById("roundSelect");
+R.rounds.forEach(r => sel.insertAdjacentHTML("beforeend", `<option value="${r.num}">Round ${r.num}</option>`));
+sel.onchange = () => seek(R.rounds[sel.value - 1].offset);
+document.getElementById("play").onclick = () => playing ? pause() : (activeDeath = null, play());
+document.getElementById("speed").onchange = e => speed = +e.target.value;
+document.getElementById("prevRound").onclick = () => { const r = roundAt(t); seek(R.rounds[Math.max(0, r.num - 2)].offset); };
+document.getElementById("nextRound").onclick = () => { const r = roundAt(t); seek(R.rounds[Math.min(R.rounds.length - 1, r.num)].offset); };
+const tl = document.getElementById("timeline");
+tl.onclick = e => { const b = tl.getBoundingClientRect(); seek((e.clientX - b.left) / b.width * TOTAL); };
+R.deaths.forEach(d => tl.insertAdjacentHTML("beforeend",
+  `<div class="mark ${d.issues.length ? "" : "clean"}" style="left:${d.globalT / TOTAL * 100}%" title="Round ${d.context.round}"></div>`));
+document.getElementById("deathsList").innerHTML = R.deaths.map(d =>
+  `<button>Round ${d.context.round} · ${d.context.callout}<span class="muted">${d.issues.length ? d.issues.length + " issue" + (d.issues.length > 1 ? "s" : "") : "clean"}</span></button>`).join("");
+document.querySelectorAll("#deathsList button").forEach((b, i) => b.onclick = () => jumpToDeath(R.deaths[i]));
+R.good_plays.forEach(g => tl.insertAdjacentHTML("beforeend",
+  `<div class="mark good" style="left:${g.globalT / TOTAL * 100}%" title="Good play, round ${g.round}"></div>`));
+document.getElementById("goodList").innerHTML = R.good_plays.map(g =>
+  `<button>Round ${g.round} · ${g.items.map(i => RULE[i.rule] || i.rule).join(", ")}<span class="muted">${(g.t_ms / 1000).toFixed(0)} s</span></button>`).join("");
+document.querySelectorAll("#goodList button").forEach((b, i) => b.onclick = () => jumpToGood(R.good_plays[i]));
+
+const s = R.summary, u = s.utility, maxP = Math.max(...s.patterns.map(p => p.count), 1);
+const color = { positioning: "var(--pos)", game_sense: "var(--sense)", economy: "var(--econ)", utility: "var(--util)" };
+const ec = s.economy, bcls = b => "b-" + b.split(" ")[0];
+const strip = (key) => ec.rounds.map(r => `<i class="${bcls(r[key])}" title="Round ${r.round}: ${r[key]}"></i>`).join("");
+const maxS = Math.max(...s.strengths.map(p => p.count), 1);
+document.getElementById("summary").innerHTML = `
+  <h2>What you did well</h2>
+  ${s.strengths.map(p => `<div class="pattern"><div>${RULE[p.rule] || p.rule}<div class="bar"><div style="width:${p.count / maxS * 100}%;background:var(--ok)"></div></div></div><b style="text-align:right">${p.count}×</b></div>`).join("")}
+  <h2 style="margin-top:16px">What to fix</h2>
+  <p class="muted" style="margin:0 0 8px">${s.deaths} deaths · ${s.deaths_with_issues} with a problem · ${s.traded_deaths} traded</p>
+  ${s.patterns.map(p => `<div class="pattern"><div>${RULE[p.rule] || p.rule}<div class="bar"><div style="width:${p.count / maxP * 100}%;background:${color[p.category]}"></div></div></div><b style="text-align:right">${p.count}×</b></div>`).join("")}
+  <h2 style="margin-top:16px">Economy</h2>
+  <p style="margin:0">${ec.should_have_saved_deaths} deaths where saving was the better call, losing ${ec.gear_lost_in_lost_rounds} credits of gear · ${ec.lost_to_cheaper_buy_deaths} deaths to a cheaper buy</p>
+  <div class="econ-strip"><span class="muted">You</span>${strip("mine")}<span class="muted">Them</span>${strip("theirs")}</div>
+  <div class="legend" style="margin:0 0 6px"><span><i class="dot b-pistol"></i>pistol</span><span><i class="dot b-eco"></i>eco</span><span><i class="dot b-half"></i>half</span><span><i class="dot b-force"></i>force</span><span><i class="dot b-full"></i>full buy</span></div>
+  <h2 style="margin-top:16px">Utility (whole match)</h2>
+  ${u.issues.map(i => `<div class="issue utility"><div class="tag">Utility · ${RULE[i.rule]}</div>${i.text}</div>`).join("")}
+  <table>${u.per_ability.map(a => `<tr><td>${a.ability}</td><td>${a.casts} casts · ${a.per_round}/round</td></tr>`).join("")}</table>
+  <p class="muted" style="font-size:12px">${u.data_note}</p>`;
+
+draw();
+</script>
+</body>
+</html>
