@@ -77,7 +77,13 @@
   .feedback iframe { width: 100%; height: 1500px; border: 0; border-radius: 8px; background: #fff; }
   .cta { display: inline-block; background: var(--focus); color: #1a1a1a; font-weight: 700; padding: 9px 16px; border-radius: 8px; text-decoration: none; border: 0; }
   .cta:hover { filter: brightness(1.08); }
-  header .cta { margin-left: auto; padding: 7px 14px; font-size: 13px; }
+  header .cta { padding: 7px 14px; font-size: 13px; }
+  .lang { margin-left: auto; display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: 13px; }
+  .lang select { padding: 6px 8px; font-size: 13px; max-width: 160px; }
+  /* Hide Google Translate's own widget and top banner; our select drives it. */
+  #gtHost, .goog-te-banner-frame, iframe.skiptranslate, .goog-te-gadget, #goog-gt-tt, .goog-tooltip, .goog-te-balloon-frame { display: none !important; }
+  body { top: 0 !important; position: static !important; }
+  font[style] { background: none !important; box-shadow: none !important; }
   .fab { position: fixed; right: 18px; bottom: 18px; z-index: 50; box-shadow: 0 8px 24px rgba(0,0,0,.45); padding: 12px 18px; border-radius: 999px; font-size: 14px; transition: opacity .2s, transform .2s; }
   .fab.hide { opacity: 0; transform: translateY(12px); pointer-events: none; }
   @keyframes nudge { 0%,100% { transform: translateY(0); } 50% { transform: translateY(-4px); } }
@@ -91,8 +97,31 @@
 <header>
   <h1>Match Replay <span class="muted">· early preview</span></h1>
   <span class="sub" id="matchLine"></span>
+  <label class="lang notranslate" title="Machine translation by Google. The map labels and the feedback form stay in English.">🌐
+    <select id="langSelect" aria-label="Language">
+      <option value="en">English</option>
+      <option value="es">Español</option>
+      <option value="pt">Português</option>
+      <option value="fr">Français</option>
+      <option value="de">Deutsch</option>
+      <option value="it">Italiano</option>
+      <option value="pl">Polski</option>
+      <option value="tr">Türkçe</option>
+      <option value="ru">Русский</option>
+      <option value="ar">العربية</option>
+      <option value="hi">हिन्दी</option>
+      <option value="id">Bahasa Indonesia</option>
+      <option value="tl">Filipino</option>
+      <option value="vi">Tiếng Việt</option>
+      <option value="th">ไทย</option>
+      <option value="ja">日本語</option>
+      <option value="ko">한국어</option>
+      <option value="zh-CN">简体中文</option>
+    </select>
+  </label>
   <a class="cta" href="#feedback">💬 Give feedback</a>
 </header>
+<div id="gtHost"></div>
 <div class="notice">
   <div class="card">
     <strong>This is a very early version.</strong> Thanks for trying it. Please judge the idea, not the polish.
@@ -108,7 +137,7 @@
   <section>
     <div class="card">
       <div class="stage">
-        <canvas id="map" width="900" height="900"></canvas>
+        <canvas class="notranslate" id="map" width="900" height="900"></canvas>
         <div class="hud"><span id="hudRound"></span><span id="hudScore"></span></div>
       </div>
       <div class="timeline" id="timeline"><div class="fill" id="fill"></div></div>
@@ -173,6 +202,37 @@ const FEEDBACK_FORM_URL = "https://docs.google.com/forms/d/e/1FAIpQLSf7b0XlAHQTl
   let nudged = false;
   new MutationObserver(() => { if (!nudged && document.querySelector("#deathCard .issue")) { nudged = true; fab.classList.add("nudge"); } })
     .observe(document.getElementById("deathCard"), { childList: true, subtree: true });
+})();
+</script>
+<script>
+// Language picker: drives Google's free website translator (hidden widget). The choice is kept in the
+// "googtrans" cookie, so it survives reloads. If Google's script can't load, fall back to translate.goog.
+(function () {
+  const sel = document.getElementById("langSelect");
+  const LANGS = [...sel.options].map(o => o.value).filter(v => v !== "en");
+  const current = (document.cookie.match(/googtrans=\/en\/([^;]+)/) || [])[1];
+  if (current && LANGS.includes(current)) sel.value = current;
+  window.googleTranslateElementInit = function () {
+    new google.translate.TranslateElement({ pageLanguage: "en", includedLanguages: LANGS.join(","), autoDisplay: false }, "gtHost");
+  };
+  function setCookie(v) {
+    const host = location.hostname, exp = v ? "" : "; expires=Thu, 01 Jan 1970 00:00:00 GMT";
+    document.cookie = `googtrans=${v}; path=/${exp}`;
+    if (host.includes(".")) document.cookie = `googtrans=${v}; path=/; domain=.${host}${exp}`;
+  }
+  sel.onchange = () => {
+    const lang = sel.value;
+    const combo = document.querySelector("#gtHost select.goog-te-combo");
+    if (lang === "en") { setCookie(""); location.reload(); return; }
+    if (combo) { combo.value = lang; combo.dispatchEvent(new Event("change")); setCookie(`/en/${lang}`); return; }
+    // Fallback: Google's translation proxy.
+    const proxy = location.hostname.replace(/-/g, "--").replace(/\./g, "-") + ".translate.goog";
+    location.href = `https://${proxy}${location.pathname}?_x_tr_sl=en&_x_tr_tl=${lang}&_x_tr_hl=${lang}`;
+  };
+  const sc = document.createElement("script");
+  sc.src = "https://translate.google.com/translate_a/element.js?cb=googleTranslateElementInit";
+  sc.async = true;
+  document.head.appendChild(sc);
 })();
 </script>
 <script src="data.js"></script>
@@ -334,7 +394,7 @@ function showDeath(d) {
   document.getElementById("deathCard").classList.remove("good-card");
   document.getElementById("deathCard").innerHTML = `
     <h2>Death review · ${d.index + 1} of ${R.deaths.length}</h2>
-    <div class="death-head"><strong>Round ${c.round} · ${c.callout}</strong><span class="muted">${c.time_in_round_s} s · ${c.side}${c.spike_planted ? " · spike down" : ""}</span></div>
+    <div class="death-head"><strong>Round ${c.round} · <span class="notranslate">${c.callout}</span></strong><span class="muted">${c.time_in_round_s} s · ${c.side}${c.spike_planted ? " · spike down" : ""}</span></div>
     <div class="chips">${chips}</div>${issues}${well}${coach}
     <div class="controls">
       <button id="prevDeath">◀ Prev</button><button class="primary" id="continue">Continue ▶</button><button id="nextDeath">Next ▶</button>
@@ -418,7 +478,7 @@ tl.onclick = e => { const b = tl.getBoundingClientRect(); seek((e.clientX - b.le
 R.deaths.forEach(d => tl.insertAdjacentHTML("beforeend",
   `<div class="mark ${d.issues.length ? "" : "clean"}" style="left:${d.globalT / TOTAL * 100}%" title="Round ${d.context.round}"></div>`));
 document.getElementById("deathsList").innerHTML = R.deaths.map(d =>
-  `<button>Round ${d.context.round} · ${d.context.callout}<span class="muted">${d.issues.length ? d.issues.length + " issue" + (d.issues.length > 1 ? "s" : "") : "clean"}</span></button>`).join("");
+  `<button>Round ${d.context.round} · <span class="notranslate">${d.context.callout}</span><span class="muted">${d.issues.length ? d.issues.length + " issue" + (d.issues.length > 1 ? "s" : "") : "clean"}</span></button>`).join("");
 document.querySelectorAll("#deathsList button").forEach((b, i) => b.onclick = () => jumpToDeath(R.deaths[i]));
 R.good_plays.forEach(g => tl.insertAdjacentHTML("beforeend",
   `<div class="mark good" style="left:${g.globalT / TOTAL * 100}%" title="Good play, round ${g.round}"></div>`));
