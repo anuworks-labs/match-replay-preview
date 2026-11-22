@@ -90,6 +90,25 @@
   .fab.nudge { animation: nudge 1.2s ease-in-out 3; }
   footer { max-width: 1280px; margin: 0 auto; padding: 8px 20px 28px; color: var(--muted); font-size: 12px; }
   @media (max-width: 960px) { .notice, .feedback, footer { padding-left: 16px; padding-right: 16px; } .feedback .card { padding: 16px; } .feedback iframe { height: 1900px; } .fab { right: 12px; bottom: 12px; } }
+  .quick { border-color: #3a4a6a; }
+  .quick .focus { background: var(--panel-2); border-left: 3px solid var(--focus); border-radius: 0 8px 8px 0; padding: 10px 12px; margin-bottom: 12px; }
+  .quick .focus b { display: block; font-size: 15px; margin-bottom: 2px; }
+  .quick .moments { display: flex; flex-direction: column; gap: 6px; }
+  .quick .moments button { text-align: left; display: flex; gap: 10px; align-items: center; }
+  .quick .moments .ico { font-size: 16px; }
+  .quick .moments small { display: block; color: var(--muted); }
+  .toggle-full { width: 100%; }
+  #fullReview { display: none; flex-direction: column; gap: 16px; }
+  #fullReview.open { display: flex; }
+  .issue .q { font-weight: 600; margin: 3px 0; }
+  .issue .why { color: var(--muted); font-size: 13px; }
+  .vote { display: flex; gap: 6px; align-items: center; margin-top: 8px; flex-wrap: wrap; font-size: 12px; color: var(--muted); }
+  .vote button { padding: 3px 9px; font-size: 12px; }
+  .vote button.on[data-v="up"] { border-color: var(--ok); color: var(--ok); }
+  .vote button.on[data-v="down"] { border-color: var(--enemy); color: var(--enemy); }
+  details.nums summary { cursor: pointer; color: var(--muted); font-size: 13px; margin: 8px 0 4px; }
+  .rated { font-size: 13px; color: var(--muted); margin: 0 0 10px; }
+  .rated button { margin-left: 6px; padding: 3px 9px; font-size: 12px; }
   .feed { font-size: 12px; color: var(--muted); margin-top: 8px; min-height: 18px; }
 </style>
 </head>
@@ -127,7 +146,7 @@
     <strong>This is a very early version.</strong> Thanks for trying it. Please judge the idea, not the polish.
     <ul>
       <li>You're watching <b>one sample match from 2021</b> with anonymous players, not your own games yet.</li>
-      <li>Dots on the map are players. Positions are exact at each kill and guessed in between.</li>
+      <li>Dots on the map are players. The match data only records where everyone was at each kill, so the map jumps from kill to kill instead of guessing paths.</li>
       <li><b>Video-style previews are on the way.</b> For now it's a 2D map replay that stops at each death and good play.</li>
       <li>Press <b>▶ Play</b>, read the review on the right, then <a href="#feedback" style="color:var(--focus)">tell me what you think</a> at the bottom (2 minutes).</li>
     </ul>
@@ -156,15 +175,19 @@
         <span><i class="dot" style="background:var(--ally)"></i>Teammates</span>
         <span><i class="dot" style="background:var(--enemy)"></i>Enemies</span>
         <span><i class="dot" style="background:var(--ok)"></i>Good play (timeline)</span>
-        <span>✕ dead · line = view direction · positions are exact at each kill, moved in straight lines between kills</span>
+        <span>✕ dead · line = view direction · positions shown at each kill (the data has nothing in between)</span>
       </div>
     </div>
   </section>
   <aside class="side">
-    <div class="card" id="deathCard"><h2>Death review</h2><p class="muted">Press play. The replay stops at each of your deaths and at each good play.</p></div>
-    <div class="card"><h2>Your deaths</h2><div class="deaths-list" id="deathsList"></div></div>
-    <div class="card"><h2>Your good plays</h2><div class="deaths-list" id="goodList"></div></div>
-    <div class="card" id="summary"></div>
+    <div class="card quick" id="quick"></div>
+    <div class="card" id="deathCard"><h2>Death review</h2><p class="muted">Pick a moment above, or press play. The replay stops at each of your deaths and good plays.</p></div>
+    <button class="toggle-full" id="toggleFull">Show full review (all deaths and stats) ▾</button>
+    <div id="fullReview">
+      <div class="card"><h2>Your deaths</h2><div class="deaths-list" id="deathsList"></div></div>
+      <div class="card"><h2>Your good plays</h2><div class="deaths-list" id="goodList"></div></div>
+      <div class="card" id="summary"></div>
+    </div>
   </aside>
 </main>
 <section class="feedback" id="feedback">
@@ -187,13 +210,36 @@
 <script>
 // Paste the Google Form's share link here (Send → link icon). Leave empty to hide the form.
 const FEEDBACK_FORM_URL = "https://docs.google.com/forms/d/e/1FAIpQLSf7b0XlAHQTlltsq2qFELRXbjWseF6qvQADiKPtcbzCDQ745A/viewform";
-(function () {
+// Runs after the main script, which defines VOTES and onVotesChanged.
+document.addEventListener("DOMContentLoaded", function () {
   const slot = document.getElementById("feedbackSlot");
   if (!FEEDBACK_FORM_URL) { slot.innerHTML = '<p class="muted">The feedback form is coming soon.</p>'; return; }
   const embed = FEEDBACK_FORM_URL.split("?")[0].replace(/\/(edit|viewform)?$/, "") + "/viewform?embedded=true";
-  slot.innerHTML = `<iframe src="${embed}" loading="lazy" title="Feedback form">Loading…</iframe>
-    <p style="margin:12px 0 0"><a class="cta" href="${FEEDBACK_FORM_URL}" target="_blank" rel="noopener">Open the form in a new tab ↗</a></p>`;
-})();
+  // Tip ratings (👍/👎) are pre-filled into question 5 ("Did any tip feel wrong?") so they reach the sheet.
+  const TIP_FIELD = "entry.1594715696";
+  const ratingsText = () => {
+    const all = Object.values(VOTES);
+    if (!all.length) return "";
+    const down = all.filter(x => x.v === "down").map(x => "- " + x.label), up = all.filter(x => x.v === "up").map(x => "- " + x.label);
+    return ["Tip ratings from the page:", ...(down.length ? ["Not a mistake:", ...down] : []), ...(up.length ? ["Fair:", ...up] : []), "", "Why:"].join("\n");
+  };
+  const withRatings = base => { const t = ratingsText(); return t ? `${base}&${TIP_FIELD}=${encodeURIComponent(t)}` : base; };
+  slot.innerHTML = `<p class="rated" id="ratedNote" hidden></p><iframe id="fbFrame" title="Feedback form">Loading…</iframe>
+    <p style="margin:12px 0 0"><a class="cta" id="fbNewTab" href="${FEEDBACK_FORM_URL}" target="_blank" rel="noopener">Open the form in a new tab ↗</a></p>`;
+  const frame = document.getElementById("fbFrame"), note = document.getElementById("ratedNote"), newTab = document.getElementById("fbNewTab");
+  let loadedWith = null;
+  const load = () => { loadedWith = ratingsText(); frame.src = withRatings(embed); note.hidden = true; };
+  const count = () => Object.keys(VOTES).length;
+  new IntersectionObserver(([e], o) => { if (e.isIntersecting) { load(); o.disconnect(); } }, { rootMargin: "400px" }).observe(frame);
+  onVotesChanged = () => {
+    newTab.href = withRatings(FEEDBACK_FORM_URL.split("?")[0] + "?usp=pp_url");
+    if (loadedWith === null || ratingsText() === loadedWith) { note.hidden = true; return; }
+    note.hidden = false;
+    note.innerHTML = `You rated ${count()} tip${count() === 1 ? "" : "s"}. <button id="refreshForm">Add my ratings to the form</button> <span>(clears anything you've typed in it)</span>`;
+    document.getElementById("refreshForm").onclick = load;
+  };
+  onVotesChanged();
+});
 // Floating button: hide while the feedback section is on screen; nudge once after the first review card.
 (function () {
   const fab = document.getElementById("fab"), fb = document.getElementById("feedback");
@@ -250,6 +296,44 @@ const RULE = {
   defused: "Defused the spike", big_round: "Strong round", saved_gear: "Saved gear",
   death_traded: "Your death was traded", kills_before_death: "Got kills first", damage_before_death: "Dealt damage first", lost_to_cheaper_buy: "Lost to a cheaper buy", eco_no_value: "Eco with no value",
 };
+// Tips are phrased as questions: one death can be bad luck, so we ask instead of judging.
+const QUESTION = {
+  isolated: "Could a teammate have been close enough to trade you?",
+  crossfire: "Did you need to take a fight that several enemies could see?",
+  untraded_opening_death: "Was this an info peek, or a fight you chose? If you chose it, was anyone ready to trade?",
+  gave_up_advantage: "With the numbers on your side, did you need to take this duel?",
+  outgunned: "Was this fight worth taking with weaker gear?",
+  died_to_spike: "Could you have left the blast radius, or committed to the defuse earlier?",
+  should_have_saved: "Would saving your gear have helped more next round?",
+  lost_to_cheaper_buy: "With the better gear, was there a safer way to take this fight?",
+  eco_no_value: "On an eco, could you have played for a pick or info instead?",
+};
+// [title, sentence after "N of M deaths"]
+const FOCUS = {
+  isolated: ["Stay within trade range of a teammate", "happened where no teammate could trade you."],
+  crossfire: ["Avoid fights several enemies can see", "came with 2+ enemies close by."],
+  untraded_opening_death: ["Make your first contact tradeable", "were the round's first death, and nobody traded."],
+  gave_up_advantage: ["Play safer when your team is ahead", "came alone while your team had the numbers."],
+  outgunned: ["Pick fights your gear can win", "came against much better gear."],
+  should_have_saved: ["Save when the round is lost", "came when saving your gear was likely better."],
+};
+let VOTES = {};
+try { VOTES = JSON.parse(localStorage.getItem("tipVotes") || "{}"); } catch (e) { VOTES = {}; }
+let onVotesChanged = () => {};
+function saveVotes() { try { localStorage.setItem("tipVotes", JSON.stringify(VOTES)); } catch (e) {} onVotesChanged(); }
+function voteBar(key, label) {
+  const v = VOTES[key] && VOTES[key].v;
+  return `<div class="vote" data-key="${key}" data-label="${label.replace(/"/g, "&quot;")}"><span>Fair point?</span>
+    <button data-v="up" class="${v === "up" ? "on" : ""}">👍 Fair</button>
+    <button data-v="down" class="${v === "down" ? "on" : ""}">👎 Not a mistake</button></div>`;
+}
+document.addEventListener("click", e => {
+  const b = e.target.closest(".vote button"); if (!b) return;
+  const bar = b.parentElement, key = bar.dataset.key, v = b.dataset.v;
+  if (VOTES[key] && VOTES[key].v === v) delete VOTES[key]; else VOTES[key] = { v, label: bar.dataset.label };
+  bar.querySelectorAll("button").forEach(x => x.classList.toggle("on", !!VOTES[key] && x.dataset.v === VOTES[key].v));
+  saveVotes();
+});
 const playerById = Object.fromEntries(M.players.map(p => [p.id, p]));
 const isAlly = id => playerById[id] && playerById[id].team === M.focus_team;
 
@@ -281,14 +365,11 @@ function stateAt(r, rt) {
   const next = i === -1 ? null : snaps[i];
   snaps.forEach(s => { if (s.t <= rt) dead[s.kill.victim] = s.positions[s.kill.victim]; });
   if (!prev) return { pos: next.positions, dead, before: true, firstT: next.t };
+  // The match data only has positions at each kill, so hold the last known positions
+  // instead of sliding dots in straight lines (which walked them through walls).
   const pos = {};
-  const f = next ? (rt - prev.t) / (next.t - prev.t) : 0;
-  for (const [id, a] of Object.entries(prev.positions)) {
-    if (dead[id]) continue;
-    const b = next && next.positions[id];
-    pos[id] = b ? { x: a.x + (b.x - a.x) * f, y: a.y + (b.y - a.y) * f, view: a.view } : a;
-  }
-  return { pos, dead, before: false, lastKill: prev.kill };
+  for (const [id, a] of Object.entries(prev.positions)) { if (!dead[id]) pos[id] = a; }
+  return { pos, dead, before: false, lastKill: prev.kill, snapT: prev.t };
 }
 
 function viewVector(rad) {
@@ -337,7 +418,7 @@ function draw() {
 
   const myTeamAttacks = r.attackers === M.focus_team;
   document.getElementById("hudRound").textContent =
-    `Round ${r.num} · ${myTeamAttacks ? "Attack" : "Defense"} · ${(rt / 1000).toFixed(1)} s` + (st.before ? " · positions from first kill" : "");
+    `Round ${r.num} · ${myTeamAttacks ? "Attack" : "Defense"} · ${(rt / 1000).toFixed(1)} s` + (st.before ? " · positions from first kill" : ` · map at last kill (${(st.snapT / 1000).toFixed(1)} s)`);
   const you = r.score[M.focus_team], them = r.score[M.focus_team === "Red" ? "Blue" : "Red"];
   const enemyTeam = M.focus_team === "Red" ? "Blue" : "Red";
   const eco = r.economy ? ` · Buys: you ${r.economy[M.focus_team].buy}, them ${r.economy[enemyTeam].buy}` : "";
@@ -386,7 +467,10 @@ function showDeath(d) {
       ["Losses in a row", `${c.team_losses_before} (bonus if lost: ${c.loss_bonus_if_lost})`]] : []),
   ].map(([k, v]) => `<span class="chip">${k} <b>${v}</b></span>`).join("");
   const issues = d.issues.length ? d.issues.map(i =>
-    `<div class="issue ${i.category}"><div class="tag">${CAT[i.category]} · ${RULE[i.rule] || i.rule}</div>${i.text}</div>`).join("")
+    `<div class="issue ${i.category}"><div class="tag">Worth a look · ${CAT[i.category]}</div>
+      <div class="q">${QUESTION[i.rule] || RULE[i.rule] || i.rule}</div>
+      <div class="why">Why we ask: ${i.text}</div>
+      ${voteBar(`d${d.index}-${i.rule}`, `Round ${c.round} · ${RULE[i.rule] || i.rule}`)}</div>`).join("")
     : `<p class="ok">No problem found by the rules for this death${c.traded ? " (you were traded)" : ""}.</p>`;
   const coach = d.coach_note ? `<div class="coach"><b>Coach:</b> ${d.coach_note}</div>` : "";
   const well = (d.went_well || []).length ? `<h2 style="margin:12px 0 4px">What went well</h2>` + d.went_well.map(w =>
@@ -395,7 +479,8 @@ function showDeath(d) {
   document.getElementById("deathCard").innerHTML = `
     <h2>Death review · ${d.index + 1} of ${R.deaths.length}</h2>
     <div class="death-head"><strong>Round ${c.round} · <span class="notranslate">${c.callout}</span></strong><span class="muted">${c.time_in_round_s} s · ${c.side}${c.spike_planted ? " · spike down" : ""}</span></div>
-    <div class="chips">${chips}</div>${issues}${well}${coach}
+    ${issues}${coach}${well}
+    <details class="nums"><summary>Show the numbers</summary><div class="chips">${chips}</div></details>
     <div class="controls">
       <button id="prevDeath">◀ Prev</button><button class="primary" id="continue">Continue ▶</button><button id="nextDeath">Next ▶</button>
     </div>
@@ -494,7 +579,7 @@ const maxS = Math.max(...s.strengths.map(p => p.count), 1);
 document.getElementById("summary").innerHTML = `
   <h2>What you did well</h2>
   ${s.strengths.map(p => `<div class="pattern"><div>${RULE[p.rule] || p.rule}<div class="bar"><div style="width:${p.count / maxS * 100}%;background:var(--ok)"></div></div></div><b style="text-align:right">${p.count}×</b></div>`).join("")}
-  <h2 style="margin-top:16px">What to fix</h2>
+  <h2 style="margin-top:16px">Patterns worth a look</h2>
   <p class="muted" style="margin:0 0 8px">${s.deaths} deaths · ${s.deaths_with_issues} with a problem · ${s.traded_deaths} traded</p>
   ${s.patterns.map(p => `<div class="pattern"><div>${RULE[p.rule] || p.rule}<div class="bar"><div style="width:${p.count / maxP * 100}%;background:${color[p.category]}"></div></div></div><b style="text-align:right">${p.count}×</b></div>`).join("")}
   <h2 style="margin-top:16px">Economy</h2>
@@ -505,6 +590,32 @@ document.getElementById("summary").innerHTML = `
   ${u.issues.map(i => `<div class="issue utility"><div class="tag">Utility · ${RULE[i.rule]}</div>${i.text}</div>`).join("")}
   <table>${u.per_ability.map(a => `<tr><td>${a.ability}</td><td>${a.casts} casts · ${a.per_round}/round</td></tr>`).join("")}</table>
   <p class="muted" style="font-size:12px">${u.data_note}</p>`;
+
+// ---- quick view: one focus + 3 moments ----
+(function () {
+  const top = s.patterns.find(p => FOCUS[p.rule]) || s.patterns[0];
+  const f = top && FOCUS[top.rule];
+  const withRule = R.deaths.filter(d => top && d.issues.some(i => i.rule === top.rule))
+    .sort((a, b) => (b.coach_note ? 1 : 0) - (a.coach_note ? 1 : 0) || b.issues.length - a.issues.length).slice(0, 2);
+  const good = [...R.good_plays].sort((a, b) => b.items.length - a.items.length || a.globalT - b.globalT)[0];
+  const items = [...withRule.map(d => ({ kind: "death", ref: d, t: d.globalT })), ...(good ? [{ kind: "good", ref: good, t: good.globalT }] : [])]
+    .sort((a, b) => a.t - b.t);
+  document.getElementById("quick").innerHTML = `
+    <h2>Your quick review</h2>
+    ${f ? `<div class="focus"><span class="muted" style="font-size:12px">ONE THING TO WORK ON</span><b>${f[0]}</b>
+      <span class="muted">${top.count} of your ${s.deaths} deaths ${f[1]}</span></div>` : ""}
+    <div class="muted" style="font-size:12px;margin-bottom:6px">${items.length} MOMENTS TO WATCH</div>
+    <div class="moments">${items.map((m, i) => m.kind === "death"
+      ? `<button data-i="${i}"><span class="ico">⚠️</span><span>Round ${m.ref.context.round} · <span class="notranslate">${m.ref.context.callout}</span><small>${QUESTION[top.rule] || ""}</small></span></button>`
+      : `<button data-i="${i}"><span class="ico">👍</span><span>Round ${m.ref.round} · good play<small>${m.ref.items.map(x => RULE[x.rule] || x.rule).join(", ")}</small></span></button>`).join("")}</div>`;
+  document.querySelectorAll("#quick .moments button").forEach(b => b.onclick = () => {
+    const m = items[+b.dataset.i]; m.kind === "death" ? jumpToDeath(m.ref) : jumpToGood(m.ref);
+    document.getElementById("deathCard").scrollIntoView({ behavior: "smooth", block: "nearest" });
+  });
+  const full = document.getElementById("fullReview"), tg = document.getElementById("toggleFull");
+  tg.onclick = () => { const open = full.classList.toggle("open");
+    tg.textContent = open ? "Hide full review ▴" : "Show full review (all deaths and stats) ▾"; };
+})();
 
 draw();
 </script>
