@@ -1,0 +1,406 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Match Review Preview</title>
+</head>
+<body>
+
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600;700&display=swap">
+<style>
+/* Layout: top bar → focus strip (what to do next game) → review area (video + round strip | moment panel with verdict and coach) */
+:root{
+  --bg:#0c0e12; --surface:#141720; --surface2:#1b1f2a; --line:#262b37;
+  --fg:#eef0f5; --muted:#939aac; --faint:#5d6476;
+  --accent:#8fb0ff; --accent-bg:rgba(143,176,255,.11); --accent-line:rgba(143,176,255,.38);
+  --bad:#ff6670; --forced:#f0b955; --good:#46d39a; --team:#c39bff;
+  --display:"Space Grotesk",Inter,system-ui,sans-serif; --body:Inter,system-ui,-apple-system,sans-serif;
+  color-scheme:dark;
+}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+.rate{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:13px;color:var(--muted)}
+.rate .btn{padding:4px 10px}
+.rate .btn.on[data-v=up]{border-color:var(--good);color:var(--good);background:color-mix(in srgb,var(--good) 12%,transparent)}
+.rate .btn.on[data-v=down]{border-color:var(--bad);color:var(--bad);background:color-mix(in srgb,var(--bad) 12%,transparent)}
+.feedback{background:var(--surface);border:2px solid var(--accent-line);border-radius:14px;padding:20px;scroll-margin-top:16px;display:flex;flex-direction:column;gap:12px}
+.fb-head{display:flex;gap:12px;align-items:flex-start;justify-content:space-between;flex-wrap:wrap}
+.fb-head h2{margin:0 0 4px;font:600 21px var(--display)}
+.fb-head p{margin:0;color:var(--muted);font-size:14px}
+.feedback .pill{background:var(--accent);color:#0a0d15;border:0}
+.feedback iframe{width:100%;height:1700px;border:0;border-radius:10px;background:#fff}
+.feedback > p{margin:0}
+.rated{font-size:13px;color:var(--fg)}
+@media (max-width:700px){.feedback iframe{height:2100px}}
+.soon{display:inline-block;margin-left:6px;padding:1px 7px;border-radius:999px;border:1px solid var(--line);font-size:10px;letter-spacing:.06em;color:var(--fg)}
+.notice{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:10px 14px;font-size:13px;color:var(--muted)}
+.notice strong{color:var(--fg)}
+footer.legal{color:var(--faint);font-size:12px;line-height:1.5;border-top:1px solid var(--line);padding-top:14px}
+body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.55 var(--body)}
+.wrap{max-width:1480px;margin:0 auto;padding-block:16px 28px;padding-left:max(20px,env(safe-area-inset-left,0px));padding-right:max(20px,env(safe-area-inset-right,0px));display:flex;flex-direction:column;gap:18px}
+button,label.btn{font:inherit}
+.btn{display:inline-flex;align-items:center;gap:6px;background:var(--surface2);color:var(--fg);border:1px solid var(--line);border-radius:8px;padding:7px 12px;font:500 13px var(--body);cursor:pointer;white-space:nowrap}
+.btn:hover{border-color:var(--accent)}
+.btn.primary{background:var(--accent);color:#0a0d15;border-color:var(--accent)}
+.btn.quiet{background:transparent;color:var(--muted)}
+.btn.on{color:var(--fg);border-color:var(--accent);background:var(--accent-bg)}
+:is(.btn,button,summary,textarea,.dot):focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+input[type=file]{display:none}
+.eyebrow{font:600 11px var(--body);letter-spacing:.09em;text-transform:uppercase;color:var(--muted)}
+
+/* top bar */
+.top{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+.top h1{margin:0;font:700 22px/1.2 var(--display);letter-spacing:-.01em}
+.top .meta{color:var(--muted);font-size:14px}
+.pill{font:600 12px var(--body);padding:4px 10px;border-radius:999px;border:1px solid var(--line);color:var(--fg);white-space:nowrap}
+.pill.win{color:var(--good);border-color:color-mix(in srgb,var(--good) 45%,transparent)}
+.top .sp{flex:1}
+.teaser{display:flex;align-items:center;gap:14px;width:100%;text-align:left;cursor:pointer;color:var(--fg);
+  background:linear-gradient(90deg,var(--accent-bg),transparent 70%),var(--surface);border:1px solid var(--accent-line);border-radius:12px;padding:12px 16px;font:inherit}
+.teaser:hover{border-color:var(--accent)}
+.teaser:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.tz-icon{flex:none;width:34px;height:34px;border-radius:50%;display:grid;place-items:center;background:var(--accent-bg);color:var(--accent);font-size:18px}
+.tz-text{flex:1;min-width:0;display:flex;flex-direction:column}
+.tz-title{font:600 16px var(--display)}
+.tz-sub{color:var(--muted);font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tz-cta{flex:none;font:600 13px var(--body);color:#0a0d15;background:var(--accent);border-radius:8px;padding:7px 14px}
+.teaser[aria-expanded="true"]{border-bottom-left-radius:4px;border-bottom-right-radius:4px}
+@media (max-width:560px){.tz-sub{white-space:normal}}
+
+/* focus strip */
+.focus{display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:14px}
+.fcards{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px}
+.fcard{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:12px 14px;min-width:0}
+.fcard summary{cursor:pointer;list-style:none;font:600 15px/1.35 var(--display)}
+.fcard summary::-webkit-details-marker{display:none}
+.fcard .rounds{margin-top:6px;font-size:12px;color:var(--muted)}
+.fcard p{margin:8px 0 0;font-size:13px;color:var(--muted)}
+.fcard .more-hint{color:var(--faint);font-size:12px;margin-top:6px}
+.fcard[open] .more-hint{display:none}
+.usual{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:12px 14px;display:flex;flex-direction:column;gap:8px}
+.usual .stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.stat b{display:block;font:600 20px/1.1 var(--display);font-variant-numeric:tabular-nums}
+.stat b.worse{color:var(--bad)}
+.stat span{display:block;font-size:11px;color:var(--muted);line-height:1.3}
+.stat em{font-style:normal;color:var(--faint)}
+.usual .take{font-size:13px;color:var(--muted);line-height:1.4}
+.usual .take.faint{font-size:12px;color:var(--faint)}
+.fcard .rounds{font:500 12px var(--body);color:var(--muted)}
+
+/* review area */
+.review{display:grid;grid-template-columns:minmax(0,1.55fr) minmax(360px,1fr);gap:16px;align-items:start}
+.left{display:flex;flex-direction:column;gap:10px;min-width:0}
+.stage{position:relative;border-radius:12px;overflow:hidden;background:#000;aspect-ratio:16/9;width:100%}
+.stage #yt,.stage iframe{position:absolute;inset:0;width:100%;height:100%;border:0}
+.stage video{position:absolute;inset:0;width:100%;height:100%;background:#000}
+.empty{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;text-align:center;padding:24px;background:radial-gradient(ellipse at center,var(--surface2),var(--surface))}
+.empty strong{font:600 17px var(--display)}
+.empty p{margin:0;color:var(--muted);font-size:13px;max-width:52ch}
+.empty code{font-size:12px;color:var(--fg);background:var(--bg);padding:2px 6px;border-radius:5px;word-break:break-all}
+.empty .row{display:flex;gap:8px;flex-wrap:wrap;justify-content:center}
+
+.strip{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:10px 12px}
+.strip .bar{display:flex;align-items:center;gap:10px;margin-bottom:8px;flex-wrap:wrap}
+.strip .bar .sp{flex:1}
+.legend{display:flex;gap:12px;font-size:12px;color:var(--muted)}
+.legend i{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:5px;vertical-align:1px}
+.rounds-row{display:grid;grid-template-columns:repeat(21,minmax(0,1fr));gap:3px;overflow-x:auto}
+.rd{display:flex;flex-direction:column;align-items:center;gap:4px;padding:4px 0;border-radius:6px;min-width:22px}
+.rd.half{box-shadow:inset 2px 0 0 var(--line)}
+.rd .n{font-size:11px;color:var(--faint);font-variant-numeric:tabular-nums}
+.rd.cur{background:var(--accent-bg)}
+.rd.cur .n{color:var(--accent)}
+.dot{width:12px;height:12px;border-radius:50%;border:0;padding:0;cursor:pointer;opacity:.9}
+.dot:hover{transform:scale(1.25)}
+.dot.on{box-shadow:0 0 0 2px var(--bg),0 0 0 4px var(--fg);opacity:1}
+.dot.dim{opacity:.18}
+.dot.ring{background:transparent!important;border:2.5px solid var(--team)}
+.sides{display:flex;justify-content:space-between;font-size:11px;color:var(--faint);margin-top:6px}
+
+.panel{background:var(--surface);border:1px solid var(--line);border-radius:12px;display:flex;flex-direction:column;min-width:0;position:sticky;top:12px;max-height:calc(100vh - 24px)}
+.phead{padding:16px 18px 12px;border-bottom:1px solid var(--line)}
+.prow{display:flex;align-items:center;gap:8px}
+.kind{font:600 12px var(--body);padding:3px 10px;border-radius:999px}
+.count{color:var(--muted);font-size:12px;font-variant-numeric:tabular-nums}
+.prow .sp{flex:1}
+.phead h2{margin:10px 0 2px;font:600 21px/1.3 var(--display);text-wrap:balance}
+.sit{color:var(--muted);font-size:13px}
+.pbody{padding:14px 18px 16px;overflow:auto;display:flex;flex-direction:column;gap:12px}
+.next{background:var(--accent-bg);border:1px solid var(--accent-line);border-radius:10px;padding:14px 16px}
+.next .eyebrow{color:var(--accent);margin-bottom:6px}
+.next p{margin:0;font-size:18px;line-height:1.5;font-weight:500}
+.why .eyebrow{margin-bottom:4px}
+.why p{margin:0;font-size:15.5px}
+.util{font-size:14px;color:var(--muted);border-left:2px solid var(--line);padding-left:12px}
+.util b{color:var(--fg);font-weight:600}
+.coach{opacity:.5;filter:grayscale(1);pointer-events:none;user-select:none;border-top:1px solid var(--line);padding:12px 18px 16px;display:flex;flex-direction:column;gap:10px}
+.msgs{display:flex;flex-direction:column;gap:8px;max-height:260px;overflow:auto}
+.msgs:empty{display:none}
+.msg{white-space:pre-wrap;font-size:14.5px;max-width:90%;padding:8px 12px;border-radius:10px}
+.msg.you{align-self:flex-end;background:var(--surface2)}
+.msg.coachmsg{align-self:flex-start;background:var(--accent-bg)}
+.msg.note{align-self:center;color:var(--muted);font-size:12px;background:none}
+.chips{display:flex;gap:6px;flex-wrap:wrap}
+.chip{background:transparent;border:1px dashed var(--line);color:var(--muted);border-radius:999px;padding:4px 10px;font:13px var(--body);cursor:pointer}
+.chip:hover{color:var(--fg);border-color:var(--accent)}
+.ask{display:flex;gap:8px}
+.ask textarea{flex:1;min-width:0;resize:none;height:40px;background:var(--bg);color:var(--fg);border:1px solid var(--line);border-radius:8px;padding:9px 12px;font:14px var(--body)}
+
+
+@media (max-width:1000px){
+  .focus{grid-template-columns:1fr}
+  .review{grid-template-columns:1fr}
+  .panel{position:static;max-height:none}
+}
+@media (max-width:560px){
+  .fcards{grid-template-columns:1fr}
+  .rounds-row{grid-template-columns:repeat(21,24px)}
+  .top h1{font-size:19px}
+}
+@media (prefers-reduced-motion:reduce){.dot:hover{transform:none}}
+</style>
+
+<div class="wrap">
+  <div class="notice"><strong>This is a very early version.</strong> A coach's review of one real match: every moment that mattered, what to do next time, and why. Please judge the idea, not the polish. Prefer the map view? <a href="replay.html" style="color:var(--accent)">Open the 2D match replay</a>.</div>
+  <header class="top">
+    <h1 id="h1"></h1>
+    <span class="pill win" id="result"></span>
+    <span class="pill" id="rank"></span>
+    <span class="meta" id="meta"></span>
+    <span class="sp"></span>
+    <a class="btn primary" href="#feedback" id="fbBtn" hidden>💬 Give feedback</a>
+  </header>
+
+  <button class="teaser" id="toggleFocus" aria-expanded="false" aria-controls="focusSec">
+    <span class="tz-icon" aria-hidden="true">◎</span>
+    <span class="tz-text"><span class="tz-title">Coach's summary</span><span class="tz-sub" id="tzSub"></span></span>
+    <span class="tz-cta" id="tzCta">Show ▾</span>
+  </button>
+  <section class="focus" id="focusSec" aria-label="Focus for next game" hidden>
+    <div>
+      <div class="eyebrow" style="margin-bottom:8px">Focus for next game</div>
+      <div class="fcards" id="fcards"></div>
+    </div>
+    <div class="usual" id="usual"></div>
+  </section>
+
+  <section class="review">
+    <div class="left">
+      <div class="stage">
+        <video id="v" controls playsinline hidden></video><div id="yt" hidden></div>
+        <div class="empty" id="empty"><strong>Highlight video coming soon</strong><p>Read each verdict below. The clips for every moment will play here.</p></div>
+      </div>
+      <div class="strip">
+        <div class="bar">
+          <span class="eyebrow">Rounds</span>
+          <span class="legend"><span><i style="background:var(--bad)"></i>Mistake</span><span><i style="background:var(--forced)"></i>Forced</span><span><i style="background:var(--good)"></i>Good</span><span><i style="border:2px solid var(--team);width:6px;height:6px"></i>Teammate</span></span>
+          <span class="sp"></span>
+          <button class="btn on" data-f="all">All</button><button class="btn" data-f="mistake">Mistakes</button><button class="btn" data-f="team">Teammates</button>
+        </div>
+        <div class="rounds-row" id="rounds"></div>
+        <div class="sides"><span>Attack: rounds 1–12</span><span>Defense: rounds 13–21</span></div>
+      </div>
+    </div>
+
+    <aside class="panel" aria-live="polite">
+      <div class="phead">
+        <div class="prow"><span class="kind" id="kind"></span><span class="count" id="count"></span><span class="sp"></span>
+          <button class="btn" id="prev" aria-label="Previous moment">◀</button><button class="btn" id="next" aria-label="Next moment">▶</button></div>
+        <h2 id="title"></h2>
+        <div class="sit" id="sit"></div>
+      </div>
+      <div class="pbody">
+        <div class="next"><div class="eyebrow" id="nextLbl">Next time</div><p id="nextTxt"></p></div>
+        <div class="why"><div class="eyebrow">Why</div><p id="whyTxt"></p></div>
+        <div class="util" id="utilTxt" hidden></div>
+        <div class="rate" id="rate" hidden><span>Is this verdict right?</span>
+          <button class="btn" data-v="up" type="button">👍 Fair</button><button class="btn" data-v="down" type="button">👎 Not right</button></div>
+      </div>
+      <div class="coach">
+        <div class="eyebrow" id="coachLbl">Ask the coach about this moment <span class="soon">Coming soon</span></div>
+        <div class="msgs" id="msgs"></div>
+        <div class="chips" id="chips"></div>
+        <form class="ask" id="ask">
+          <textarea id="q" placeholder="Chat with the coach about any moment. Coming soon." aria-label="Your question" disabled></textarea>
+          <button class="btn primary" id="send" type="submit" disabled>Ask</button>
+          <button class="btn" id="stop" type="button" hidden>Stop</button>
+        </form>
+      </div>
+    </aside>
+  </section>
+  <section class="feedback" id="feedback" hidden>
+    <div class="fb-head"><div><h2>💬 Tell me what you think</h2>
+      <p>Was the review useful? Did any verdict feel wrong? Anonymous unless you leave a handle.</p></div><span class="pill">3 minutes</span></div>
+    <p class="rated" id="ratedNote" hidden></p>
+    <iframe id="fbFrame" title="Feedback form" loading="lazy"></iframe>
+    <p><a class="btn" id="fbNewTab" target="_blank" rel="noopener">Open the form in a new tab ↗</a></p>
+  </section>
+  <footer class="legal">Early prototype by an independent developer. Not affiliated with or endorsed by Riot Games.
+  VALORANT and Riot Games are trademarks or registered trademarks of Riot Games, Inc.</footer>
+</div>
+
+<script id="review" type="application/json">{"header": {"title": "Lotus · Won 13–8", "sub": "Killjoy · 11/18/6 · Competitive · 28 Nov 2026"}, "coach": {"verdict": "Your aim isn't the problem. When you're set and holding, you win duels: R13's trade, two kills from one box in R16, set holds in R20 and R21. The rounds slip after that, when you move into the next fight. 8 of your 10 avoidable deaths came while you were walking, rotating or re-peeking into a fight that waiting would have won for you.", "work_on": ["\u003cb>Ahead or hurt? Make them come to you.\u003c/b> In R1, R4, R20 and R21 you were up in numbers or low on HP and walked or re-peeked into the last enemies. They have to defuse or plant, so hold a spot near the spike or your team.", "\u003cb>Clear every corner on a rotation or backstab.\u003c/b> R9, R12 and R17: you died to an angle beside you while looking ahead. Slow down at each corner, or move with a teammate.", "\u003cb>Gun out when a teammate takes a fight.\u003c/b> Teammates died 12 times within trade range of you and you traded 2. In R7, R19 and R20 you had utility in hand when the fight started. Place utility before the push, then follow with your gun ready.", "\u003cb>Place your Turret every defense round.\u003c/b> On attack you placed it in 9 of 12 rounds, but on defense only in 2 of 9. In 6 defense rounds you died with the Turret, and often Nanoswarms, still in hand (R13, R16, R17, R18, R20, R21). Set it up in the buy phase, watching the entry you're holding.", "\u003cb>Stop before you shoot.\u003c/b> In R15 and R18 you shot while moving into the fight and did 0 damage both times. Your set duels are your strength."], "keep": "Trading teammates (R11, R13), playing off your Alarmbot (R20), and set holds behind cover (R16, R21).", "utility": "Attack utility is solid. On defense the Turret mostly stays in your hand, Lockdown was ready all of R18 and never used, and in R15–R17 your Alarmbot covered B/mid while you fought at A.", "team": {"headline": "Have your gun out when a teammate takes a fight.", "detail": "Teammates died 12 times within trade range of you (killer within 20 m). You traded 2. In R7, R19 and R20 you had utility in your hand, not your gun, when the fight started. Your best team moments were holding a set spot and letting the killer come to you (R11, R16).", "rounds": "R7 · R19 · R20"}}, "moments": [{"id": "m01", "kind": "mistake", "area": "Decision", "round": 1, "round_s": 48.8, "video_s": 104.21, "reel_s": 10.0, "clip_reel_start": 0.0, "title": "Peeked a long lane at 45 HP while 4v1 up", "situation": "Attack · 4v1 · spike down, 25s left · nearest teammate 3 m", "verdict": "Spike down, 4v1, Vyse has to come defuse. You walked 27 m off the spike at 45 HP to peek the long A Main lane and lost the long-range trade, 50 damage to 66.", "instead": "Stay on site with Gekko (2.8 m away) and play the defuse. A lone defender with the clock running is coming to you.", "utility": null}, {"id": "m02", "kind": "forced", "area": "Aim duel ✓", "round": 2, "round_s": 28.3, "video_s": 181.04, "reel_s": 23.0, "clip_reel_start": 13.0, "title": "Won the duel, caught by a Shock Bolt", "situation": "Attack · 5v2 · spike down, 44s left · nearest teammate 6 m", "verdict": "You won the Sova duel on the Bandit (154 damage). The bolt that killed you landed after he was dead, and you'd already lost 50 HP to utility earlier. Not much to fix.", "instead": "After a pistol-round kill near the spike, step off the plant spot. That's where bolts and mollies land.", "utility": null}, {"id": "m03", "kind": "forced", "area": "Positioning", "round": 4, "round_s": 64.4, "video_s": 379.73, "reel_s": 36.0, "clip_reel_start": 26.0, "title": "1v1 at 16 HP, Vyse came through the smoke", "situation": "Attack · 1v1 · spike down, 9s left · no teammates alive", "verdict": "With 9 s left on the spike Vyse had to come, so the fight was coming either way. But a smoke dropped on you, and Vyse walked out of it 4 m away from your left before you could fire.", "instead": "When a smoke lands on you in a post-plant, step out to a spot where you can see the spike and shoot the defuse.", "utility": null}, {"id": "t01", "kind": "team", "area": "Teamplay", "round": 5, "round_s": 22.7, "video_s": 448.52, "reel_s": 45.0, "clip_reel_start": 39.0, "title": "Reyna died at B Upper during the plant", "situation": "Attack · Reyna died at B Upper · 4v5 after · you 12 m from the killer at C Link", "verdict": "You were covering the planter and facing B Main, and Clove killed Reyna from B Upper, 12 m off to your left. Guarding the plant was the right job. The gap was that nobody was watching B Upper.", "instead": "As soon as the plant starts, pre-aim the closest off-angle (B Upper here) or put your Alarmbot on it, so the next enemy to swing gets traded.", "utility": null, "tag": "OK"}, {"id": "m04", "kind": "mistake", "area": "Decision", "round": 6, "round_s": 49.8, "video_s": 560.57, "reel_s": 61.0, "clip_reel_start": 51.0, "title": "Re-peeked the same lane while 4v1 up", "situation": "Attack · 4v1 · spike down, 38s left · nearest teammate 30 m", "verdict": "You hit Vyse for 114 on the first peek, then fell back and re-peeked the same lane and died. 4v1 with 38 s on the spike: you had already won the trade by making Vyse hurt.", "instead": "After the first exchange, fall back toward the spike and Gekko. A hurt Vyse still has to defuse in front of four of you.", "utility": null}, {"id": "t02", "kind": "team", "area": "Teamplay", "round": 7, "round_s": 27.8, "video_s": 631.07, "reel_s": 70.0, "clip_reel_start": 64.0, "title": "Clove died 5 m ahead while you held utility", "situation": "Attack · Clove died at A Stairs · 2v3 after · you 6 m from the killer at A Main", "verdict": "You were right behind Clove as she pushed A, but you had Killjoy utility in your hand, not your gun. Sova killed her 6 m from you, and by the time your Phantom was out he had the angle. You died to him 3.8 s later.", "instead": "Place utility before the push, then follow your entry with your gun out. At 2v3 with Sova's recon on you, fall back behind the A Main corner and make him come to you.", "utility": null, "tag": "Missed trade"}, {"id": "m05", "kind": "good", "area": "Aim duel", "round": 8, "round_s": 60.7, "video_s": 753.81, "reel_s": 86.0, "clip_reel_start": 76.0, "title": "Picked up a Phantom and won the 2v1", "situation": "Attack · 2v1 · spike down, 13s left · nearest teammate 43 m", "verdict": "You grabbed the dropped Phantom and won the head-on fight in C Hall with 5 HP left to close the round.", "instead": "Great pickup. With 13 s on the spike you could also have held the spike and let Phoenix come to the defuse.", "utility": null}, {"id": "t03", "kind": "team", "area": "Teamplay", "round": 9, "round_s": 41.5, "video_s": 832.3, "reel_s": 95.0, "clip_reel_start": 89.0, "title": "Iso died on A Site while you went to flank", "situation": "Attack · Iso died at A Site · 2v2 after · you 15 m from the killer at A Stairs", "verdict": "At 2v2 with 58 s left and no plant, Iso died on site while you were heading through spawn for the backstab at 63 HP. Your last teammate was now alone on one side and you on the other.", "instead": "At 2v2, either regroup with your last teammate and hit together, or if you commit to the flank, drop your Alarmbot behind you and clear every corner (see R9 above).", "utility": null, "tag": "Left alone"}, {"id": "m06", "kind": "mistake", "area": "Positioning", "round": 9, "round_s": 51.9, "video_s": 842.73, "reel_s": 105.43, "clip_reel_start": 89.0, "title": "Backstab rotation without clearing A Hut", "situation": "Attack · 2v2 · no plant, 48s left · nearest teammate 30 m", "verdict": "2v2, no plant, 48 s left. You rotated through spawn to A Top with your crosshair on your teammate's direction, and Clove shot you from A Hut, 18 m off to the side. You never saw her.", "instead": "On a backstab, clear the side angles (A Hut here) before you look ahead. Slow down at every corner you pass.", "utility": "Turret never placed, and you died with it and 1 Nanoswarm in hand. Your Alarmbot was far from A."}, {"id": "m07", "kind": "mistake", "area": "Positioning", "round": 10, "round_s": 40.1, "video_s": 925.65, "reel_s": 118.43, "clip_reel_start": 108.43, "title": "Held the C Hall doorway alone while 4v2 up", "situation": "Attack · 4v2 · spike down, 30s left · nearest teammate 15 m", "verdict": "Spike down with 30 s left, so the defenders had to come to you. Your Nanoswarm and Alarmbot were back at C Main, so you were holding the doorway with nothing in front of you, and Clove (just revived) won the even duel.", "instead": "Hold deeper on site next to Reyna and Iso, or put your utility on the doorway you're watching, so the first enemy through gets hit before you duel.", "utility": "Turret never placed this round, and your Nanoswarm and Alarmbot were back at C Main. A Turret watching the C Hall doorway would have spotted Clove before you had to duel her."}, {"id": "t04", "kind": "team", "area": "Teamplay", "round": 11, "round_s": 60.5, "video_s": 1037.57, "reel_s": 127.43, "clip_reel_start": 121.43, "title": "Iso died; you punished Sova on the way out", "situation": "Attack · Iso died at B Main · 2v1 after · you 9 m from the killer at C Link", "verdict": "Post-plant 2v1, Sova killed Iso. You didn't force the swing at once. You moved with Reyna and killed Sova 4.6 s later, which won the round. You fought on 13 bullets, though.", "instead": "Same plan, but reload to a full mag in the gap between fights. You had about 3 s of quiet.", "utility": null, "tag": "Good"}, {"id": "m08", "kind": "good", "area": "Aim duel", "round": 11, "round_s": 65.2, "video_s": 1042.2, "reel_s": 132.06, "clip_reel_start": 121.43, "title": "Forced trade that won the round", "situation": "Attack · 1v1 · spike down, 2s left · no teammates alive", "verdict": "Sova killed Reyna in the only route out, and you traded him straight away. That kill won the round with 2 s left on the spike.", "instead": "Exactly right: close enough behind Reyna to punish the kill instantly.", "utility": null}, {"id": "m09", "kind": "forced", "area": "Timing", "round": 11, "round_s": 68.0, "video_s": 1045.05, "reel_s": 134.91, "clip_reel_start": 121.43, "title": "Spike exploded right after your round-winning kill", "situation": "Attack · round already won · spike detonating", "verdict": "The Sova fight was the only way out, and winning it ended the round. With 2 to 3 s left and 21 m from the spike, you couldn't get out of range. Costly (you lost your rifle), but not a mistake.", "instead": "Nothing to change in this round. In general, when the spike is near zero, take the fight on the far side of a wall from it if you get the choice.", "utility": null}, {"id": "m10", "kind": "mistake", "area": "Positioning", "round": 12, "round_s": 31.6, "video_s": 1110.81, "reel_s": 147.91, "clip_reel_start": 137.91, "title": "Post-plant, facing away from A Root", "situation": "Attack · 4v2 · spike down, 36s left · nearest teammate 22 m", "verdict": "4v2 with 36 s on the spike. You were placing utility and watching the site and an archway, and Raze shot you from A Root, 35 m away, an angle you weren't covering. You never fired.", "instead": "Post-plant, set your crosshair on the retake routes (Root, Top, Main) and stand where a teammate covers the one you can't.", "utility": "You used your utility this round (Turret down, both Nanoswarms thrown), but none of it covered A Root, where the shot came from."}, {"id": "m11", "kind": "good", "area": "Aim duel", "round": 13, "round_s": 39.0, "video_s": 1226.34, "reel_s": 160.91, "clip_reel_start": 150.91, "title": "Instant trade on the retake", "situation": "Defense · 1v5 · spike down, 28s left · no teammates alive", "verdict": "Retaking behind Reyna, you killed Sova 0.3 s after he killed her, from 2.4 m. Perfect trade distance.", "instead": "This spacing behind your entry is exactly right.", "utility": null}, {"id": "m12", "kind": "forced", "area": "Situation", "round": 13, "round_s": 40.3, "video_s": 1227.67, "reel_s": 162.24, "clip_reel_start": 150.91, "title": "1v4 on a pistol after the trade", "situation": "Defense · 1v4 · spike down, 27s left · no teammates alive", "verdict": "After the trade you were alone against four on site with a Ghost and no shield. Clove was 11 m away on your left and caught you re-acquiring. A very low-odds spot.", "instead": "If you get a beat after a trade in a 1v4, pull back off site rather than look for the next kill in the open.", "utility": "Pistol round with no Nanoswarms bought, and the Turret stayed in hand through the retake."}, {"id": "m13", "kind": "good", "area": "Teamplay", "round": 14, "round_s": 33.0, "video_s": 1297.7, "reel_s": 175.25, "clip_reel_start": 165.25, "title": "2v1 with Reyna for a Classic kill", "situation": "Defense · 3v3 · spike down, 37s left · nearest teammate 4 m", "verdict": "You rotated with Reyna and let her take first contact in A Link, then finished Phoenix while he was busy with her.", "instead": "Rotating as a pair and playing off your teammate's contact.", "utility": null}, {"id": "t10", "kind": "team", "area": "Teamplay", "round": 14, "round_s": 42.9, "video_s": 1307.58, "reel_s": 184.25, "clip_reel_start": 178.25, "title": "Reyna made it 3v1 while you defused", "situation": "Defense · Reyna killed Vyse · 3v1 after · you at B Site", "verdict": "On an eco with a Classic, you started the defuse, and Reyna's kill made it 3v1. Raze caught you on the defuser 3.7 s later. Your team still won.", "instead": "In a 3v1, ask a teammate to watch the angle you can't see before you commit to the full defuse, or tap it to draw the last enemy out.", "utility": null, "tag": "OK"}, {"id": "t05", "kind": "team", "area": "Teamplay", "round": 15, "round_s": 27.2, "video_s": 1381.87, "reel_s": 196.25, "clip_reel_start": 190.25, "title": "Iso died at C while you rotated", "situation": "Defense · Iso died at C Bend · 3v2 after · you 9 m from the killer at C Door", "verdict": "Iso fought at C Bend, 44 m away, while you were still rotating from B. There was no trade on. The data puts Raze 9 m from you through a wall, but he never appeared on your screen.", "instead": "When C calls contact, rotate earlier, or ask the teammate to fall back to you. Then set your utility on C Door before you walk in.", "utility": null, "tag": "Too far"}, {"id": "m14", "kind": "mistake", "area": "Aim duel", "round": 15, "round_s": 86.9, "video_s": 1441.52, "reel_s": 212.25, "clip_reel_start": 202.25, "title": "Walked into A Main and lost the duel on the move", "situation": "Defense · 2v2 · spike down, 41s left · nearest teammate 8 m", "verdict": "2v2 retake with 41 s on the spike. You walked forward into A Main and met a set Vyse. You fired about 5 shots while moving and did 0 damage. Your Alarmbot was back at B/mid, so you had no info.", "instead": "With 41 s, there's time to group with Clove (8 m away) and retake together. When you do take the duel, stop before you shoot.", "utility": "Your Alarmbot was around B/mid, nowhere near this A fight, and the Turret was still in hand. Placing the Turret on the A Main corner before you walk in would have shown you Vyse."}, {"id": "t06", "kind": "team", "area": "Teamplay", "round": 16, "round_s": 33.5, "video_s": 1523.37, "reel_s": 221.25, "clip_reel_start": 215.25, "title": "Iso died 8 m away; you made Vyse come to you", "situation": "Defense · Iso died at A Stairs · 1v4 after · you 8 m from the killer at A Main", "verdict": "Vyse killed Iso 8 m from you, making it 1v4. You didn't swing into the open. You held the box and killed Vyse 5.1 s later at full HP. That's the right call in a 1v4.", "instead": "Keep doing this, and reload in cover after each kill so the next contact doesn't catch you empty (R16 moment above).", "utility": null, "tag": "Good"}, {"id": "m15", "kind": "good", "area": "Aim duel", "round": 16, "round_s": 38.6, "video_s": 1528.43, "reel_s": 226.31, "clip_reel_start": 215.25, "title": "Set hold, first kill in the 1v4", "situation": "Defense · 1v4 · spike down, 36s left · no teammates alive", "verdict": "Last alive in a 1v4 post-plant, you held the box in A Main and beat Vyse without taking damage.", "instead": "Holding from cover, crosshair ready, no movement. This is your best version.", "utility": null}, {"id": "m16", "kind": "good", "area": "Aim duel", "round": 16, "round_s": 44.4, "video_s": 1534.24, "reel_s": 232.12, "clip_reel_start": 215.25, "title": "Second kill from the same box", "situation": "Defense · 1v3 · spike down, 30s left · no teammates alive", "verdict": "You reloaded behind cover after the first kill and took Phoenix from the same spot. Two down in the 1v4.", "instead": "Reloading in cover between fights.", "utility": null}, {"id": "m17", "kind": "forced", "area": "Timing", "round": 16, "round_s": 45.0, "video_s": 1534.85, "reel_s": 232.73, "clip_reel_start": 215.25, "title": "Clove arrived 0.6 s after your second kill", "situation": "Defense · 1v2 · spike down, 29s left · no teammates alive", "verdict": "The Phoenix kill emptied your Bandit and Clove came round 0.6 s later from 9 m. No time to reload or reposition. A strong 1v4 attempt.", "instead": "Nothing realistic here. If anything, swap angles after the first kill so the next two can't line up on the same spot.", "utility": "You died with the Turret and 1 Nanoswarm unused. After the first kill, a Nanoswarm on A Door buys the seconds you needed to reload."}, {"id": "m18", "kind": "mistake", "area": "Positioning", "round": 17, "round_s": 26.6, "video_s": 1598.41, "reel_s": 245.73, "clip_reel_start": 235.73, "title": "Backstab past the A Root rock without clearing it", "situation": "Defense · 5v2 · no plant, 73s left · nearest teammate 35 m", "verdict": "5v2 with 73 s left. You flanked into A Root with your crosshair on the site while Vyse was behind the rock 8 m to your left. You got off one shot.", "instead": "Same lesson as R9: clear the close corners (the rock) before looking at the site. With 73 s and a 5v2, there's no rush.", "utility": "You died with the Turret and both Nanoswarms unused, and your Alarmbot was back at B/mid. A Turret placed ahead on the flank would have spotted Vyse at the rock."}, {"id": "m19", "kind": "mistake", "area": "Decision", "round": 18, "round_s": 31.9, "video_s": 1674.75, "reel_s": 258.73, "clip_reel_start": 248.73, "title": "Walked into B Main alone with a Bandit", "situation": "Defense · 4v4 · no plant, 68s left · nearest teammate 40 m", "verdict": "Your team rotated to C, and you walked forward into B Main, where Clove came out with a Bulldog 8 m away. You fired about 6 shots and did 0 damage.", "instead": "Alone on B with a pistol, play a passive angle on site behind your utility and call info. Don't take the first duel in their corridor.", "utility": "Lockdown was ready the whole round, and the Turret was never placed. You took a Bandit duel with all of it still in hand."}, {"id": "t07", "kind": "team", "area": "Teamplay", "round": 19, "round_s": 31.7, "video_s": 1756.73, "reel_s": 267.73, "clip_reel_start": 261.73, "title": "Reyna died in A Main while you set up in A Link", "situation": "Defense · Reyna died at A Stairs · 2v4 after · you 20 m from the killer at A Link", "verdict": "You had your Turret in hand, setting up in A Link, when Clove killed Reyna in A Main, 20 m away through walls. A trade wasn't realistic, and it left a 2v4.", "instead": "Call for your last teammate to group on you and hold A Link as a crossfire with your Turret and Alarmbot, instead of either of you taking a 1v4 alone.", "utility": null, "tag": "OK"}, {"id": "m20", "kind": "forced", "area": "Situation", "round": 19, "round_s": 53.1, "video_s": 1778.1, "reel_s": 283.73, "clip_reel_start": 273.73, "title": "Already fighting when it became 1v3", "situation": "Defense · 1v3 · spike down, 34s left · no teammates alive", "verdict": "Your last teammate died 0.2 s before you. You were already in the fight with two enemies in front of you, so saving wasn't on. Your Lockdown caught nobody.", "instead": "Nothing here, but use Lockdown on the spike or a choke the attackers have to cross, so it catches players.", "utility": "Lockdown went out late and caught nobody. Used earlier, on the spike area, it stalls the plant or the post-plant."}, {"id": "t08", "kind": "team", "area": "Teamplay", "round": 20, "round_s": 15.3, "video_s": 1830.49, "reel_s": 292.73, "clip_reel_start": 286.73, "title": "Iso died while you were still placing utility", "situation": "Defense · Iso died at C Site · 4v5 after · you 18 m from the killer at C Site", "verdict": "With 1:24 on the clock you were still placing your Alarmbot and facing a wall when Raze killed Iso 12 m away at C. You weren't ready for the first fight of the round.", "instead": "Finish your setup in the buy phase so you're on an angle when the push comes. Then hold an off-angle behind your Alarmbot instead of peeking a Raze alone with a pistol.", "utility": null, "tag": "Late setup"}, {"id": "m21", "kind": "good", "area": "Utility", "round": 20, "round_s": 27.4, "video_s": 1842.55, "reel_s": 304.79, "clip_reel_start": 286.73, "title": "Alarmbot call, spike carrier down", "situation": "Defense · 4v5 · no plant, 73s left · nearest teammate 10 m", "verdict": "Your Alarmbot triggered on the push. You held the corner and killed the Raze carrying the spike with a Bandit.", "instead": "Alarmbot on the entry plus a set hold behind it. Textbook Killjoy.", "utility": "Good: the Alarmbot triggered on the push and set up your kill."}, {"id": "t09", "kind": "team", "area": "Teamplay", "round": 20, "round_s": 27.5, "video_s": 1842.64, "reel_s": 304.88, "clip_reel_start": 286.73, "title": "Clove died as you killed the spike carrier", "situation": "Defense · Clove died at C Site · 3v4 after · you 16 m from the killer at C Site", "verdict": "You killed the Raze carrying the spike at the same moment Phoenix killed Clove. At 21 HP and 3v4, you picked up a Vandal and walked toward C Bend, and Phoenix killed you 3.2 s later.", "instead": "At 21 HP, back off to cover and reload. The spike is on the floor, so they have to come to it. Hold it from a safe angle with utility and call your two teammates to C.", "utility": null, "tag": "Missed reset"}, {"id": "m22", "kind": "mistake", "area": "Decision", "round": 20, "round_s": 30.7, "video_s": 1845.84, "reel_s": 308.08, "clip_reel_start": 286.73, "title": "Pushed C Bend at 21 HP with a new Vandal", "situation": "Defense · 3v4 · no plant, 69s left · nearest teammate 76 m", "verdict": "Right after that kill you picked up the Vandal at 21 HP and walked toward C Bend, where Phoenix was set 7 m away. Your teammates were 75 m away, so one hit was always going to finish you.", "instead": "At 21 HP, grab the gun, then go back to your corner and let your teammates rotate. Make the enemy come to you.", "utility": "Turret and 1 Nanoswarm unused. A Nanoswarm on the C Bend corner would have stopped Phoenix's push without a duel."}, {"id": "m23", "kind": "good", "area": "Aim duel", "round": 21, "round_s": 21.2, "video_s": 1919.19, "reel_s": 321.09, "clip_reel_start": 311.09, "title": "Crate hold, Bandit beats a rifle", "situation": "Defense · 5v3 · no plant, 79s left · nearest teammate 38 m", "verdict": "Set behind the crate with a Nanoswarm out, you killed Sova in 3 shots without taking damage.", "instead": "This hold. Stay on it.", "utility": null}, {"id": "m24", "kind": "mistake", "area": "Decision", "round": 21, "round_s": 23.3, "video_s": 1921.25, "reel_s": 323.15, "clip_reel_start": 311.09, "title": "Stepped out after the kill while 5v2 up", "situation": "Defense · 5v2 · no plant, 77s left · nearest teammate 36 m", "verdict": "Two seconds after that kill you stood up from the crate into the open hallway with 5 in the mag, and Vyse was set in the C Door doorway 13 m away. You didn't fire.", "instead": "After a kill, stay in cover and reload. Up 5v2 with 77 s left, the next enemy has to come to you.", "utility": "You died with the Turret and both Nanoswarms in hand. After the kill, throw a Nanoswarm on the doorway and hold from cover instead of peeking."}], "reel_src": "highlights.mp4", "reel_duration": 326.16, "full_duration": 2030.47}</script>
+<script id="ctx" type="application/json">{}</script>
+<script id="summary" type="application/json">{"rank": "Silver 2, 63 RR (+10 this match)", "lobby": "Even lobby: both teams averaged Silver 2", "rows": [["Damage per round", 88, 125.2], ["Headshot %", 14, 15.9], ["Damage dealt − taken / round", -69, -10.6]], "record": "Last 19 games before this: 11W–8L, +67 RR", "takeaway": "You won, but traded worse than usual: you took 69 more damage than you dealt each round, against your usual 11. That's the cost of the extra fights."}</script>
+<script>
+const R = JSON.parse(document.getElementById('review').textContent);
+const CTX = JSON.parse(document.getElementById('ctx').textContent);
+const S = JSON.parse(document.getElementById('summary').textContent);
+const ms = R.moments, v = document.getElementById('v'), $ = id => document.getElementById(id);
+const COL = {mistake:'var(--bad)', forced:'var(--forced)', good:'var(--good)', team:'var(--team)'};
+const WORD = {mistake:'Mistake', forced:'Forced / OK', good:'Good play', team:'Teammate'};
+const LEAD = 8, ROUNDS = 21, HALF = 12; let mode = null, filter = 'all', cur = 0; const urls = {};
+const label = m => m.kind === 'team' ? 'Teammate · ' + m.tag : WORD[m.kind];
+const tOf = m => mode === 'reel' ? m.reel_s : m.video_s;
+const vis = () => ms.map((_, i) => i).filter(i => filter === 'all' || ms[i].kind === filter);
+const el = (tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; };
+
+// ---- header ----
+const [mapName, res] = R.header.title.split(' · ');
+$('h1').textContent = mapName; $('result').textContent = res;
+$('rank').textContent = S.rank; $('meta').textContent = R.header.sub;
+
+// ---- collapsible focus & stats (closed by default; remembered per browser) ----
+{ const b = $('toggleFocus'), sec = $('focusSec');
+  const set = open => { sec.hidden = !open; b.setAttribute('aria-expanded', open); $('tzCta').textContent = open ? 'Hide ▴' : 'Show ▾';
+    try { localStorage.setItem('focusOpen', open ? '1' : '0'); } catch {} };
+  let start = false; try { start = localStorage.getItem('focusOpen') === '1'; } catch {}
+  set(start); b.onclick = () => set(sec.hidden);
+  const first = (R.coach.work_on[0].match(/^<b>(.*?)<\/b>/) || [])[1] || '';
+  const dmg = S.rows[0];
+  $('tzSub').textContent = `${R.coach.work_on.length} things to work on next game · damage ${dmg[1]} vs your usual ${Math.round(dmg[2])} · Top focus: ${first}`; }
+
+// ---- focus cards ----
+R.coach.work_on.forEach(x => { const m = x.match(/^<b>(.*?)<\/b>\s*(.*)$/s); const d = el('details', 'fcard');
+  const s = el('summary', null, m ? m[1] : x); d.append(s);
+  const rs = (m ? m[2] : '').match(/R\d+/g); if (rs) s.append(el('div', 'rounds', [...new Set(rs)].join(' · ')));
+  s.append(el('div', 'more-hint', 'Details ▾')); d.append(el('p', null, m ? m[2] : '')); $('fcards').append(d); });
+
+// ---- vs usual ----
+{ const u = $('usual'); u.append(el('div', 'eyebrow', 'This match vs your usual'));
+  const st = el('div', 'stats'); const short = {"Damage per round":"Damage / round","Headshot %":"Headshot %","Damage dealt − taken / round":"Trade / round"};
+  S.rows.forEach(([k, a, b]) => { const s = el('div', 'stat'); const n = el('b', a < b ? 'worse' : null, (k.startsWith('Damage dealt') && a > 0 ? '+' : '') + a + (k.startsWith('Head') ? '%' : ''));
+    const lab = el('span', null, short[k] || k); const us = el('em', null, ' usual ' + Math.round(b)); lab.append(el('br'), us); s.append(n, lab); st.append(s); });
+  u.append(st, el('div', 'take', S.takeaway.replace(" That's the cost of the extra fights.", '')), el('div', 'take faint', S.record.replace('Last 19 games before this', 'Previous 19') + ' · ' + S.lobby.replace('Even lobby: both teams averaged', 'lobby avg'))); }
+
+// ---- round strip ----
+function strip(){ const row = $('rounds'); row.replaceChildren();
+  for (let r = 1; r <= ROUNDS; r++) { const c = el('div', 'rd' + (r === HALF + 1 ? ' half' : '')); c.dataset.r = r; c.append(el('span', 'n', r));
+    ms.forEach((m, i) => { if (m.round !== r) return; const d = el('button', 'dot' + (m.kind === 'team' ? ' ring' : '')); d.style.background = COL[m.kind];
+      d.title = `R${m.round} · ${label(m)} · ${m.title}`; d.setAttribute('aria-label', d.title); d.dataset.i = i;
+      if (!vis().includes(i)) d.classList.add('dim'); d.onclick = () => jump(i); c.append(d); });
+    row.append(c); } mark(); }
+function mark(){ document.querySelectorAll('.dot').forEach(d => d.classList.toggle('on', +d.dataset.i === cur));
+  document.querySelectorAll('.rd').forEach(c => c.classList.toggle('cur', +c.dataset.r === ms[cur].round)); }
+document.querySelectorAll('.strip .btn[data-f]').forEach(b => b.onclick = () => { filter = b.dataset.f;
+  document.querySelectorAll('.strip .btn[data-f]').forEach(x => x.classList.toggle('on', x === b)); strip();
+  if (!vis().includes(cur)) jump(vis()[0], false); else show(); });
+
+// ---- video (local files only, never uploaded) ----
+function load(which, file){ if (!file) return; if (urls[which]) URL.revokeObjectURL(urls[which]);
+  urls[which] = URL.createObjectURL(file); mode = which; v.src = urls[which]; v.hidden = false; $('empty').hidden = true;
+  v.addEventListener('loadedmetadata', () => seek(true), {once:true}); }
+function seek(play){ if (!mode) return; const m = ms[cur];
+  v.currentTime = Math.max(mode === 'reel' ? m.clip_reel_start : 0, tOf(m) - LEAD); if (play) v.play().catch(() => {}); }
+v.addEventListener('timeupdate', () => { if (!mode || v.seeking) return; let b = cur;
+  ms.forEach((m, i) => { if (v.currentTime >= tOf(m) - LEAD && (mode === 'full' || v.currentTime >= m.clip_reel_start)) b = i; });
+  if (b !== cur) { cur = b; show(); } });
+
+// ---- moment panel ----
+function jump(i, play = true){ cur = i; seek(play); show(); }
+function step(d){ const a = vis(); let k = a.indexOf(cur); k = k < 0 ? 0 : Math.min(a.length - 1, Math.max(0, k + d)); jump(a[k]); }
+function show(){ const m = ms[cur], a = vis();
+  $('kind').textContent = label(m); $('kind').style.color = COL[m.kind];
+  $('kind').style.background = `color-mix(in srgb, ${COL[m.kind]} 15%, transparent)`;
+  $('count').textContent = `${Math.max(1, a.indexOf(cur) + 1)} of ${a.length}`;
+  $('title').textContent = `R${m.round} · ${m.title}`; $('sit').textContent = m.situation;
+  $('nextLbl').textContent = m.kind === 'good' ? 'Keep doing' : m.kind === 'team' ? 'How to react' : 'Next time'; $('nextTxt').textContent = m.instead;
+  $('whyTxt').textContent = m.verdict;
+  if (m.utility) { $('utilTxt').hidden = false; $('utilTxt').replaceChildren(el('b', null, 'Utility: '), m.utility); } else $('utilTxt').hidden = true;
+  mark(); renderChat(); }
+$('prev').onclick = () => step(-1); $('next').onclick = () => step(1);
+document.addEventListener('keydown', e => { if (e.target.tagName === 'TEXTAREA') return; const k = e.key.toLowerCase();
+  if (k === 'j' || e.key === 'ArrowRight') { e.preventDefault(); step(1); }
+  else if (k === 'k' || e.key === 'ArrowLeft') { e.preventDefault(); step(-1); }
+  else if (k === ' ' && mode) { e.preventDefault(); v.paused ? v.play() : v.pause(); }
+  else if (k === 'r') seek(true); });
+
+// ---- coach chat (Claude via the sample capability) ----
+const chats = {}; let sample = null, ctl = null, busy = false, chatOff = true;
+const SUGGEST = {mistake:['What else could I have done?','Was this really my fault?','Is this a habit in my recent games?'],
+  forced:['Could I have avoided this at all?','What would a better player do here?'], good:['Why did this work?','How do I do this more often?'],
+  team:['Could I have traded this?','Where should I have been?','What should I have called to my team?']};
+function rules(id){ return 'You are a VALORANT coach going over one moment from the player\'s own finished match with them (post-match review only).\n'
+ + 'Rules: use only the facts below. Every number you mention must appear in them. If the facts do not say something (for example exactly where the enemy was looking, or the player\'s crosshair), say you cannot tell from the match data and video read. '
+ + 'A "teammate event" is about how the player reacted to something that happened to a teammate. The player_corrections are the player\'s own account and override other readings. "utility_from_video" comes from reading the HUD in the recording. '
+ + 'Talk to the player as "you". Be direct and specific. Plain text, no headings, at most about 150 words unless they ask for more. You may compare with other moments (all_moments) and recent games.\n\n'
+ + 'MATCH: ' + JSON.stringify(CTX.match) + '\n\nTHIS MOMENT (' + id + '): ' + JSON.stringify(CTX.moments[id]); }
+function bubble(cls, text){ const d = el('div', 'msg ' + cls, text); $('msgs').append(d); $('msgs').scrollTop = 1e9; return d; }
+function renderChat(){ const id = ms[cur].id, turns = chats[id] || []; $('msgs').replaceChildren();
+  turns.forEach(t => bubble(t.role === 'user' ? 'you' : 'coachmsg', t.content)); $('chips').replaceChildren();
+  if (!turns.length && !chatOff) (SUGGEST[ms[cur].kind] || []).forEach(q => { const c = el('button', 'chip', q); c.type = 'button'; c.onclick = () => ask(q); $('chips').append(c); }); }
+const COPY = {not_granted:'Chat is off for this page. Allow Claude for this artifact to use it.', sampling_disabled:'Claude is not available on this account.',
+  rate_limited:'Too many questions for now. Try again in a minute.', session_expired:'Sign in to claude.ai again to keep chatting.',
+  prompt_too_large:'This conversation got too long. Switch moments and back to start fresh.', refused:'The coach could not answer that. Try asking differently.'};
+async function ask(q){ q = q.trim(); if (!q || busy) return;
+  if (!sample) { bubble('note', 'Chat works when this page is opened on claude.ai.'); return; }
+  const id = ms[cur].id, turns = chats[id] = chats[id] || []; turns.push({role:'user', content:q});
+  $('q').value = ''; $('chips').replaceChildren(); bubble('you', q); const out = bubble('coachmsg', 'Thinking…');
+  busy = true; ctl = new AbortController(); $('send').disabled = true; $('stop').hidden = false;
+  try { const recent = turns.slice(-12); if (recent[0].role !== 'user') recent.shift();
+    const { text, truncated } = await sample([{role:'user', content:rules(id)}, ...recent],
+      {cache:false, signal:ctl.signal, onText:({text}) => { out.textContent = text; $('msgs').scrollTop = 1e9; }});
+    out.textContent = text + (truncated ? '\n(cut short)' : ''); turns.push({role:'assistant', content:text});
+  } catch (e) {
+    if (e && e.text) { out.textContent = e.text; turns.push({role:'assistant', content:e.text}); } else { out.remove(); turns.pop(); }
+    if (e && e.code !== 'cancelled') bubble('note', COPY[e.code] || 'Something went wrong. Try again.');
+    if (e && ['not_granted','sampling_disabled','not_declared','capability_disabled','capability_removed'].includes(e.code)) { chatOff = true; $('ask').hidden = true; }
+  } finally { busy = false; $('send').disabled = false; $('stop').hidden = true; } }
+$('ask').onsubmit = e => { e.preventDefault(); ask($('q').value); };
+$('q').addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); ask($('q').value); } });
+$('stop').onclick = () => ctl && ctl.abort();
+
+
+// ---- YouTube player: same moments, seeks the embed instead of a <video> ----
+const YT_ID = "dbqs8kVZhl8"; let yp = null; mode = 'reel';
+function seek(play){ if (!yp || !yp.seekTo) return; const m = ms[cur], at = Math.max(m.clip_reel_start, tOf(m) - LEAD), st = yp.getPlayerState();
+  if (!play && (st === -1 || st === 5)) { yp.cueVideoById({videoId: YT_ID, startSeconds: at}); return; }  // unstarted/cued: seekTo would autoplay
+  yp.seekTo(at, true); if (play) yp.playVideo(); }
+window.onYouTubeIframeAPIReady = () => { $('empty').hidden = true; $('yt').hidden = false;
+  yp = new YT.Player('yt', { host: 'https://www.youtube-nocookie.com', videoId: YT_ID,
+    playerVars: { rel: 0, playsinline: 1, modestbranding: 1 }, events: { onReady: () => seek(false) } }); };
+const ytTag = document.createElement('script'); ytTag.src = 'https://www.youtube.com/iframe_api'; document.head.append(ytTag);
+setInterval(() => { if (!yp || !yp.getCurrentTime || yp.getPlayerState() !== 1) return; const now = yp.getCurrentTime(); let b = cur;
+  ms.forEach((m, i) => { if (now >= tOf(m) - LEAD && now >= m.clip_reel_start) b = i; }); if (b !== cur) { cur = b; show(); } }, 500);
+window.addEventListener('keydown', e => { if (e.key !== ' ' || e.target.tagName === 'TEXTAREA' || !yp) return; e.preventDefault(); e.stopImmediatePropagation();
+  yp.getPlayerState() === 1 ? yp.pauseVideo() : yp.playVideo(); }, true);
+// ---- feedback form + per-verdict ratings (pre-filled into the form's question 6) ----
+const FORM_URL = "https://docs.google.com/forms/d/e/1FAIpQLSfu1xDJGw_r6i2Gfz_-uxVkgebf2Hs-dqbwGoyOfbeIRz_b9w/viewform", VERDICT_FIELD = "entry.222977372"; const VOTES = {};
+if (FORM_URL) {
+  const base = FORM_URL.split('?')[0].replace(/\/(edit|viewform)?$/, '');
+  const ratings = () => { const all = Object.values(VOTES); if (!all.length) return '';
+    const down = all.filter(x => x.v === 'down').map(x => '- ' + x.label), up = all.filter(x => x.v === 'up').map(x => '- ' + x.label);
+    return ['Verdict ratings from the page:', ...(down.length ? ['Not right:', ...down] : []), ...(up.length ? ['Fair:', ...up] : []), '', 'Why:'].join('\n'); };
+  const withR = url => { const t = ratings(); return t && VERDICT_FIELD ? url + '&' + VERDICT_FIELD + '=' + encodeURIComponent(t) : url; };
+  const frame = $('fbFrame'); let loadedWith = null;
+  const load = () => { loadedWith = ratings(); frame.src = withR(base + '/viewform?embedded=true'); $('ratedNote').hidden = true; };
+  const changed = () => { $('fbNewTab').href = withR(base + '/viewform?usp=pp_url');
+    if (loadedWith === null || ratings() === loadedWith) { $('ratedNote').hidden = true; return; }
+    const n = Object.keys(VOTES).length; $('ratedNote').hidden = false; $('ratedNote').replaceChildren(`You rated ${n} verdict${n === 1 ? '' : 's'}. `);
+    const b = el('button', 'btn', 'Add my ratings to the form'); b.type = 'button'; b.onclick = load; $('ratedNote').append(b, el('span', null, ' (clears anything you have typed in it)')); };
+  $('feedback').hidden = false; $('fbBtn').hidden = false; $('rate').hidden = false; changed();
+  new IntersectionObserver(([e], o) => { if (e.isIntersecting) { load(); o.disconnect(); } }, { rootMargin: '600px' }).observe(frame);
+  $('rate').querySelectorAll('button').forEach(b => b.onclick = () => { const m = ms[cur];
+    if (VOTES[m.id] && VOTES[m.id].v === b.dataset.v) delete VOTES[m.id]; else VOTES[m.id] = { v: b.dataset.v, label: `R${m.round} · ${m.title}` };
+    paintVote(); changed(); });
+}
+function paintVote(){ const v = VOTES[ms[cur].id]; $('rate').querySelectorAll('button').forEach(b => b.classList.toggle('on', !!v && v.v === b.dataset.v)); }
+const _show = show; show = function(){ _show(); paintVote(); };
+strip(); show();
+</script>
+
+</body>
+</html>

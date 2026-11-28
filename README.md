@@ -7,7 +7,8 @@ deaths and good plays, explains what went wrong, and asks for feedback.
 
 - It shows **one sample match from 2021** (a public sample API response) with every player anonymized.
 - Positions are exact at each kill and interpolated in between.
-- Video-style previews are on the way.
+- **Video review of a real match:** `review.html` reviews one of the developer's own matches with a highlight clip
+  for every moment. It uses agent names only; the video is an unlisted YouTube upload with player names blurred.
 - Feedback form at the bottom of the page.
 
 This repo holds only the static page (`replay.html`, `data.js`). The analysis code that produces `data.js` is not
