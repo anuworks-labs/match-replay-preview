@@ -3,7 +3,7 @@
 A very early preview of a post-match coaching tool: a 2D map replay of one match that stops at each of a player's
 deaths and good plays, explains what went wrong, and asks for feedback.
 
-**Open the preview:** https://anuworks-labs.github.io/match-replay-preview/
+**Open the preview:** https://match-replay-preview.vercel.app/ (opens the video review; the 2D map replay is at `replay.html`)
 
 - It shows **one sample match from 2021** (a public sample API response) with every player anonymized.
 - Positions are exact at each kill and interpolated in between.
