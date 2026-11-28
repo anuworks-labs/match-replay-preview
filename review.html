@@ -52,6 +52,8 @@ font{background:none!important;box-shadow:none!important}
 @media (max-width:700px){.feedback iframe{height:2100px}}
 .soon{display:inline-block;margin-left:6px;padding:1px 7px;border-radius:999px;border:1px solid var(--line);font-size:10px;letter-spacing:.06em;color:var(--fg)}
 footer.legal{color:var(--faint);font-size:12px;line-height:1.5;border-top:1px solid var(--line);padding-top:14px}
+footer.legal .alt{display:block;margin-bottom:8px;color:var(--accent);font-size:13px;text-decoration:none}
+footer.legal .alt:hover{text-decoration:underline}
 body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.55 var(--body)}
 .wrap{max-width:1480px;margin:0 auto;padding-block:16px 28px;padding-left:max(20px,env(safe-area-inset-left,0px));padding-right:max(20px,env(safe-area-inset-right,0px));display:flex;flex-direction:column;gap:18px}
 button,label.btn{font:inherit}
@@ -327,7 +329,8 @@ body{font-family:var(--body);letter-spacing:.1px}
     <iframe id="fbFrame" title="Feedback form" loading="lazy"></iframe>
     <p><a class="btn" id="fbNewTab" target="_blank" rel="noopener">Open the form in a new tab ↗</a></p>
   </section>
-  <footer class="legal">Early prototype by an independent developer. Not affiliated with or endorsed by Riot Games.
+  <footer class="legal"><a href="replay.html" class="alt">Prefer the map view? Open the 2D match replay →</a>
+  Early prototype by an independent developer. Not affiliated with or endorsed by Riot Games.
   VALORANT and Riot Games are trademarks or registered trademarks of Riot Games, Inc.</footer>
 </div>
 
@@ -490,7 +493,7 @@ function paintVote(){ const v = VOTES[ms[cur].id]; $('rate').querySelectorAll('b
 const _show = show; show = function(){ _show(); paintVote(); };
 strip(); show();
 // ---- keep game terms in English when the page is machine-translated ----
-const TERMS = ["Attacker Side Spawn", "Defender Side Spawn", "C Waterfall", "Shock Bolt", "Brimstone", "B Pillars", "Nanoswarm", "Deadlock", "Operator", "A Stairs", "Lockdown", "Silver 2", "Alarmbot", "A Rubble", "C Gravel", "Chamber", "Phantom", "Sheriff", "Bulldog", "Classic", "C Mound", "Spectre", "B Upper", "Phoenix", "A Lobby", "Killjoy", "C Lobby", "Waylay", "Vandal", "Bandit", "A Root", "Harbor", "C Site", "C Link", "A Main", "B Site", "A Link", "Cypher", "C Hall", "B Main", "C Bend", "A Door", "Turret", "A Tree", "C Main", "A Site", "A Drop", "Breach", "C Door", "Reyna", "Lotus", "Viper", "Gekko", "A Top", "Ghost", "Clove", "spike", "Spike", "KAY/O", "A Hut", "Recon", "Astra", "Hush", "Neon", "Raze", "Jett", "Fade", "Tejo", "Skye", "Vyse", "Veto", "Omen", "Miks", "Yoru", "Sage", "Sova", "Iso", "RR"];
+const TERMS = ["Defender Side Spawn", "Attacker Side Spawn", "C Waterfall", "Shock Bolt", "B Pillars", "Nanoswarm", "Brimstone", "A Rubble", "Operator", "Deadlock", "A Stairs", "Silver 2", "Alarmbot", "C Gravel", "Lockdown", "C Mound", "A Lobby", "Phantom", "Spectre", "Bulldog", "C Lobby", "Sheriff", "B Upper", "Classic", "Killjoy", "Chamber", "Phoenix", "A Tree", "Turret", "Cypher", "Harbor", "C Bend", "C Site", "B Main", "Vandal", "A Site", "C Link", "C Main", "B Site", "A Link", "A Drop", "Breach", "A Main", "A Root", "C Door", "Waylay", "C Hall", "A Door", "Bandit", "Recon", "spike", "A Top", "KAY/O", "Gekko", "A Hut", "Astra", "Ghost", "Spike", "Viper", "Clove", "Reyna", "Lotus", "Neon", "Raze", "Veto", "Omen", "Skye", "Tejo", "Vyse", "Jett", "Sova", "Yoru", "Hush", "Fade", "Sage", "Miks", "Iso", "RR"];
 const TERM_RE = new RegExp('(\\s?)\\b(' + TERMS.map(t => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|') + ')\\b(\\s?)', 'g');
 const escHtml = t => t.replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
 const protect = node => { if (!node) return; const t = node.textContent; node.innerHTML = escHtml(t).replace(TERM_RE, '<span class="notranslate">$1$2$3</span>'); };
