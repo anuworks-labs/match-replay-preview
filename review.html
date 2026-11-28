@@ -35,6 +35,11 @@
 }
 *{box-sizing:border-box}
 [hidden]{display:none!important}
+.lang{display:flex;align-items:center;gap:6px;color:var(--muted);font-size:13px}
+.lang select{background:var(--surface2);color:var(--fg);border:1px solid var(--line);border-radius:8px;padding:6px 8px;font:13px var(--body);max-width:150px}
+#gtHost,.goog-te-banner-frame,iframe.skiptranslate,.goog-te-gadget,#goog-gt-tt,.goog-tooltip,.goog-te-balloon-frame{display:none!important}
+body{top:0!important}
+font{background:none!important;box-shadow:none!important}
 .rate{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:13px;color:var(--muted)}
 .rate .btn{padding:4px 10px}
 .rate .btn.on[data-v=up]{border-color:var(--good);color:var(--good);background:color-mix(in srgb,var(--good) 12%,transparent)}
@@ -176,6 +181,7 @@ input[type=file]{display:none}
 @media (prefers-reduced-motion:reduce){.dot:hover{transform:none}}
 </style>
 
+<div id="gtHost"></div>
 <div class="wrap">
   <div class="notice"><strong>This is a very early version.</strong> A coach's review of one real match: every moment that mattered, what to do next time, and why. Please judge the idea, not the polish. Prefer the map view? <a href="replay.html" style="color:var(--accent)">Open the 2D match replay</a>.</div>
   <header class="top">
@@ -184,6 +190,28 @@ input[type=file]{display:none}
     <span class="pill" id="rank"></span>
     <span class="meta" id="meta"></span>
     <span class="sp"></span>
+    <label class="lang notranslate" title="Machine translation by Google. Game terms, the video and the feedback form stay in English.">🌐
+      <select id="langSelect" aria-label="Language">
+      <option value="en">English</option>
+      <option value="es">Español</option>
+      <option value="pt">Português</option>
+      <option value="fr">Français</option>
+      <option value="de">Deutsch</option>
+      <option value="it">Italiano</option>
+      <option value="pl">Polski</option>
+      <option value="tr">Türkçe</option>
+      <option value="ru">Русский</option>
+      <option value="ar">العربية</option>
+      <option value="hi">हिन्दी</option>
+      <option value="id">Bahasa Indonesia</option>
+      <option value="tl">Filipino</option>
+      <option value="vi">Tiếng Việt</option>
+      <option value="th">ไทย</option>
+      <option value="ja">日本語</option>
+      <option value="ko">한국어</option>
+      <option value="zh-CN">简体中文</option>
+    </select>
+    </label>
     <a class="btn primary" href="#feedback" id="fbBtn" hidden>💬 Give feedback</a>
   </header>
 
@@ -413,6 +441,41 @@ if (FORM_URL) {
 function paintVote(){ const v = VOTES[ms[cur].id]; $('rate').querySelectorAll('button').forEach(b => b.classList.toggle('on', !!v && v.v === b.dataset.v)); }
 const _show = show; show = function(){ _show(); paintVote(); };
 strip(); show();
+// ---- keep game terms in English when the page is machine-translated ----
+const TERMS = ["Defender Side Spawn", "Attacker Side Spawn", "C Waterfall", "Shock Bolt", "Nanoswarm", "B Pillars", "Brimstone", "Deadlock", "A Rubble", "Operator", "Silver 2", "A Stairs", "Lockdown", "Alarmbot", "C Gravel", "Sheriff", "Spectre", "Phantom", "Phoenix", "A Lobby", "B Upper", "Bulldog", "Classic", "C Lobby", "Killjoy", "C Mound", "Chamber", "C Main", "C Bend", "C Site", "Cypher", "Turret", "C Link", "A Tree", "Harbor", "C Hall", "B Main", "A Site", "A Main", "Bandit", "A Link", "Vandal", "C Door", "Waylay", "Breach", "A Door", "A Root", "B Site", "A Drop", "KAY/O", "Spike", "Lotus", "Gekko", "Viper", "Reyna", "spike", "Recon", "A Hut", "Astra", "A Top", "Clove", "Ghost", "Neon", "Raze", "Veto", "Miks", "Hush", "Vyse", "Tejo", "Sova", "Omen", "Fade", "Skye", "Jett", "Yoru", "Sage", "Iso", "RR"];
+const TERM_RE = new RegExp('(\\s?)\\b(' + TERMS.map(t => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|') + ')\\b(\\s?)', 'g');
+const escHtml = t => t.replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
+const protect = node => { if (!node) return; const t = node.textContent; node.innerHTML = escHtml(t).replace(TERM_RE, '<span class="notranslate">$1$2$3</span>'); };
+const protectAll = () => ['title', 'sit', 'nextTxt', 'whyTxt'].forEach(id => protect($(id)));
+const _show2 = show; show = function(){ _show2(); protectAll(); const u = $('utilTxt'); if (!u.hidden) { const b = u.querySelector('b'); const rest = u.textContent.slice(b ? b.textContent.length : 0);
+  u.replaceChildren(b || ''); const sp = document.createElement('span'); sp.textContent = rest; u.append(sp); protect(sp); } };
+document.querySelectorAll('.fcard summary, .fcard p, .rd button.dot').forEach(n => { if (n.tagName !== 'BUTTON') { const kids = [...n.childNodes].filter(c => c.nodeType === 3);
+  kids.forEach(k => { const sp = document.createElement('span'); sp.textContent = k.textContent; k.replaceWith(sp); protect(sp); }); } });
+document.querySelectorAll('#rounds, .count, .pill, .stat b, #h1').forEach(n => n.classList.add('notranslate'));
+show();
+(function () {
+  const sel = document.getElementById("langSelect");
+  const LANGS = [...sel.options].map(o => o.value).filter(v => v !== "en");
+  const current = (document.cookie.match(/googtrans=\/en\/([^;]+)/) || [])[1];
+  if (current && LANGS.includes(current)) sel.value = current;
+  window.googleTranslateElementInit = function () {
+    new google.translate.TranslateElement({ pageLanguage: "en", includedLanguages: LANGS.join(","), autoDisplay: false }, "gtHost");
+  };
+  function setCookie(v) {
+    const host = location.hostname, exp = v ? "" : "; expires=Thu, 01 Jan 1970 00:00:00 GMT";
+    document.cookie = `googtrans=${v}; path=/${exp}`;
+    if (host.includes(".")) document.cookie = `googtrans=${v}; path=/; domain=.${host}${exp}`;
+  }
+  sel.onchange = () => {
+    const lang = sel.value, combo = document.querySelector("#gtHost select.goog-te-combo");
+    if (lang === "en") { setCookie(""); location.reload(); return; }
+    if (combo) { combo.value = lang; combo.dispatchEvent(new Event("change")); setCookie(`/en/${lang}`); return; }
+    const proxy = location.hostname.replace(/-/g, "--").replace(/\./g, "-") + ".translate.goog";
+    location.href = `https://${proxy}${location.pathname}?_x_tr_sl=en&_x_tr_tl=${lang}&_x_tr_hl=${lang}`;
+  };
+  const sc = document.createElement("script");
+  sc.src = "https://translate.google.com/translate_a/element.js?cb=googleTranslateElementInit"; sc.async = true; document.head.appendChild(sc);
+})();
 </script>
 
 </body>
